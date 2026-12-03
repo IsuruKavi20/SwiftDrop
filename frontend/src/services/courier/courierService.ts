@@ -41,11 +41,12 @@ function formatTimeAgo(dateStr?: string): string {
   if (!dateStr) return 'Just now';
   try {
     const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return dateStr;
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
-    if (diffMs < 0) return 'Just now';
+    if (diffMs < -60000) return date.toLocaleString();
+    if (diffMs < 60000) return 'Just now';
     const diffMins = Math.floor(diffMs / 60000);
-    if (diffMins < 1) return 'Just now';
     if (diffMins < 60) return `${diffMins}m ago`;
     const diffHours = Math.floor(diffMins / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
@@ -106,13 +107,27 @@ interface BackendDeliveryDetails extends BackendDeliverySummary {
   deliveryType?: string;
   pickupContactName?: string;
   pickupContactPhone?: string;
+  pickupStreetAddress?: string;
   pickupAddress?: string;
   pickupCity?: string;
+  pickupPostalCode?: string;
+  deliveredAt?: string;
+  parcels?: Array<{
+    id?: number;
+    description?: string;
+    weightKg?: number;
+    lengthCm?: number;
+    widthCm?: number;
+    heightCm?: number;
+    declaredValue?: number;
+  }>;
   statusHistory?: Array<{
     id?: number;
     status: ParcelStatus;
     description?: string;
+    location?: string;
     locationName?: string;
+    timestamp?: string;
     eventTime?: string;
     recordedByName?: string;
   }>;
@@ -191,12 +206,27 @@ export class HttpCourierDataServiceImpl implements CourierDataService {
   private mapDetails(d: BackendDeliveryDetails): DeliveryDetails {
     const summary = this.mapSummary(d);
 
-    const statusHistory: StatusHistoryItem[] = (d.statusHistory || []).map((h, idx) => ({
-      id: String(h.id ?? idx),
-      toStatus: h.status,
-      changedBy: h.recordedByName || 'Courier',
-      timestamp: h.eventTime ? formatTimeAgo(h.eventTime) : 'Just now',
-      notes: h.description || h.locationName || undefined,
+    const statusHistory: StatusHistoryItem[] = (d.statusHistory || []).map((h, idx) => {
+      const rawTime = h.timestamp || h.eventTime;
+      const location = h.location || h.locationName || undefined;
+      return {
+        id: String(h.id ?? idx),
+        toStatus: h.status,
+        changedBy: h.recordedByName || 'Courier',
+        timestamp: rawTime ? formatTimeAgo(rawTime) : 'Just now',
+        location,
+        notes: h.description || undefined,
+      };
+    });
+
+    const parcels = (d.parcels || []).map((p, idx) => ({
+      id: String(p.id ?? idx),
+      description: p.description || undefined,
+      weightKg: p.weightKg != null ? Number(p.weightKg) : undefined,
+      lengthCm: p.lengthCm != null ? Number(p.lengthCm) : undefined,
+      widthCm: p.widthCm != null ? Number(p.widthCm) : undefined,
+      heightCm: p.heightCm != null ? Number(p.heightCm) : undefined,
+      declaredValue: p.declaredValue != null ? Number(p.declaredValue) : undefined,
     }));
 
     const proof: DeliveryProof | undefined = d.proof
@@ -221,6 +251,14 @@ export class HttpCourierDataServiceImpl implements CourierDataService {
 
     return {
       ...summary,
+      deliveryType: d.deliveryType || undefined,
+      pickupContactName: d.pickupContactName || undefined,
+      pickupContactPhone: d.pickupContactPhone || undefined,
+      pickupAddress: d.pickupStreetAddress || d.pickupAddress || undefined,
+      pickupCity: d.pickupCity || undefined,
+      pickupPostalCode: d.pickupPostalCode || undefined,
+      deliveredAt: d.deliveredAt || undefined,
+      parcels: parcels.length > 0 ? parcels : undefined,
       statusHistory,
       proof,
       failure,

@@ -35,8 +35,8 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ stats }) => {
             <svg width="112" height="112" viewBox="0 0 112 112">
               <defs>
                 <linearGradient id="donutProgressGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#F4B942" />
-                  <stop offset="100%" stopColor="#D9961A" />
+                  <stop offset="0%" stopColor="#f4d58d" />
+                  <stop offset="100%" stopColor="#c9963a" />
                 </linearGradient>
               </defs>
               {/* Background Track */}

@@ -6,15 +6,16 @@ import { ProgressCard } from '../../components/courier/ProgressCard';
 import { ActivityTimeline } from '../../components/courier/ActivityTimeline';
 import { DeliveryTable } from '../../components/courier/DeliveryTable';
 import { DeliveryCardMobile } from '../../components/courier/DeliveryCardMobile';
+import { StatusFilterDropdown, type StatusFilterOptionItem } from '../../components/courier/StatusFilterDropdown';
 import {
   PackageIcon,
   TruckIcon,
   CheckCircleIcon,
   AlertCircleIcon,
-  ParcelHeroGraphic,
   ArrowRightIcon,
   SparklesIcon,
 } from '../../components/common/Icons';
+import { DeliveryScene } from '../../shared/ui/DeliveryScene';
 import { courierService } from '../../services/courier/courierService';
 import type {
   DashboardStats,
@@ -23,6 +24,16 @@ import type {
   CourierProfile,
   StatusFilterOption,
 } from '../../types/courier';
+
+const DASHBOARD_STATUS_FILTERS: StatusFilterOptionItem<StatusFilterOption>[] = [
+  { key: 'ALL', label: 'All Parcels' },
+  { key: 'CONFIRMED', label: 'Confirmed' },
+  { key: 'PICKED_UP', label: 'Picked Up' },
+  { key: 'IN_TRANSIT', label: 'In Transit' },
+  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
+  { key: 'DELIVERED', label: 'Delivered' },
+  { key: 'FAILED', label: 'Failed' },
+];
 
 function getTimeBasedGreeting(): string {
   const hour = new Date().getHours();
@@ -101,7 +112,7 @@ export const DashboardPage: React.FC = () => {
     return (
       <div className="dashboard-error-card">
         <div className="dashboard-error-icon">
-          <AlertCircleIcon size={32} color="#EF4444" />
+          <AlertCircleIcon size={32} color="var(--danger)" />
         </div>
         <h2 className="dashboard-error-title">Unable to load Courier Dashboard</h2>
         <p className="dashboard-error-text">
@@ -139,7 +150,7 @@ export const DashboardPage: React.FC = () => {
       <section className="welcome-banner" aria-label="Welcome announcement">
         <div className="welcome-content">
           <div className="welcome-badge">
-            <SparklesIcon size={13} color="#D9961A" />
+            <SparklesIcon size={13} color="var(--primary)" />
             <span>Shift in Progress • {profile?.assignedZone || 'Assigned Zone'}</span>
           </div>
           <h2 className="welcome-title">Ready for your scheduled route?</h2>
@@ -159,7 +170,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
         <div className="banner-illustration" aria-hidden="true">
-          <ParcelHeroGraphic />
+          <DeliveryScene />
         </div>
       </section>
 
@@ -169,15 +180,15 @@ export const DashboardPage: React.FC = () => {
           label="Assigned Today"
           value={stats.assignedToday}
           variant="gold"
-          icon={<PackageIcon size={22} color="#D9961A" />}
+          icon={<PackageIcon size={21} color="var(--primary-active)" />}
           subtitle="Total shift volume"
-          progressPercent={100}
+          progressPercent={stats.assignedToday > 0 ? 100 : 0}
         />
         <StatCard
           label="In Progress"
           value={stats.inProgress}
           variant="blue"
-          icon={<TruckIcon size={22} color="#2563EB" />}
+          icon={<TruckIcon size={21} color="var(--info)" />}
           subtitle="Active on route"
           progressPercent={inProgressPct}
         />
@@ -185,7 +196,7 @@ export const DashboardPage: React.FC = () => {
           label="Delivered"
           value={stats.delivered}
           variant="green"
-          icon={<CheckCircleIcon size={22} color="#059669" />}
+          icon={<CheckCircleIcon size={21} color="var(--success)" />}
           subtitle="Confirmed drop-offs"
           progressPercent={deliveredPct}
         />
@@ -193,7 +204,7 @@ export const DashboardPage: React.FC = () => {
           label="Failed / Delayed"
           value={stats.failed}
           variant="red"
-          icon={<AlertCircleIcon size={22} color="#DC2626" />}
+          icon={<AlertCircleIcon size={21} color="var(--danger)" />}
           subtitle="Requires attention"
           progressPercent={failedPct}
         />
@@ -209,26 +220,18 @@ export const DashboardPage: React.FC = () => {
                 <h2 className="card-title">Assigned Parcels</h2>
                 <span className="card-subtitle-small">Showing priority route parcels for today</span>
               </div>
-              <Link to="/courier/deliveries" className="card-link-subtle">
-                <span>View All Deliveries</span>
-                <ArrowRightIcon size={14} />
-              </Link>
-            </div>
-
-            {/* Horizontal Filter Tabs */}
-            <div className="filter-tabs-wrapper" role="tablist" aria-label="Status filters">
-              {(['ALL', 'PENDING', 'IN_TRANSIT', 'DELIVERED'] as StatusFilterOption[]).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === tab}
-                  className={`filter-tab ${statusFilter === tab ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(tab)}
-                >
-                  {tab === 'ALL' ? 'All Parcels' : tab.replace('_', ' ')}
-                </button>
-              ))}
+              <div className="card-header-actions">
+                <StatusFilterDropdown
+                  value={statusFilter}
+                  options={DASHBOARD_STATUS_FILTERS}
+                  onChange={setStatusFilter}
+                  ariaLabel="Filter assigned parcels"
+                />
+                <Link to="/courier/deliveries" className="card-link-subtle">
+                  <span>View All Deliveries</span>
+                  <ArrowRightIcon size={14} />
+                </Link>
+              </div>
             </div>
 
             {/* Desktop Table View */}

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import logoMark from '../../assets/brand/logo-mark.svg';
+import { navigate, routes } from '../../app/router';
 import { logOut } from '../../features/auth/api/authApi';
+import { otherAreas } from '../../features/auth/lib/areas';
 import { courierService } from '../../services/courier/courierService';
 import type { CourierProfile } from '../../types/courier';
 import {
-  LogoParcelIcon,
   TruckIcon,
   HomeIcon,
   PackageIcon,
@@ -13,6 +15,7 @@ import {
   UserIcon,
   LogoutIcon,
   ShieldCheckIcon,
+  ChevronRightIcon,
 } from '../common/Icons';
 
 export const DesktopSidebar: React.FC = () => {
@@ -37,8 +40,10 @@ export const DesktopSidebar: React.FC = () => {
     } catch {
       // Continue navigation even if revoke fails
     }
-    window.location.href = '/';
+    navigate(routes.login, { replace: true });
   };
+
+  const switchableAreas = otherAreas('courier');
 
   const displayName = profile?.fullName || 'Courier Personnel';
   const displayZone = profile?.assignedZone || 'Fleet Operations';
@@ -55,72 +60,101 @@ export const DesktopSidebar: React.FC = () => {
       {/* Brand Header */}
       <div className="brand-header">
         <div className="brand-logo-icon">
-          <LogoParcelIcon size={22} color="#181B20" />
+          <img src={logoMark} width={22} height={22} alt="" />
         </div>
         <div className="brand-title-wrap">
           <span className="brand-title">SwiftDrop</span>
           <span className="brand-subtitle">FLEET LOGISTICS</span>
         </div>
+        <span className="brand-role-chip">COURIER</span>
       </div>
 
       {/* Courier Portal Status Badge */}
       <div className="portal-pill" title="Connected to Dispatch Telemetry">
         <div className="portal-pill-left">
-          <TruckIcon size={16} color="var(--primary-active)" />
+          <TruckIcon size={15} color="var(--primary-active)" />
           <span>Courier Portal</span>
         </div>
-        <span className="portal-live-dot" title="Operational Connection Active" />
+        <span className="portal-live-pill">
+          <span className="portal-live-dot" title="Operational Connection Active" />
+          <span>Live</span>
+        </span>
       </div>
 
       {/* Navigation Links */}
       <nav className="sidebar-nav">
-        <ul className="nav-list">
-          <li>
-            <NavLink
-              to="/courier/dashboard"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <HomeIcon size={18} className="nav-icon" />
-              <span>Dashboard</span>
-            </NavLink>
-          </li>
-          <li>
-            <NavLink
-              to="/courier/deliveries"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <PackageIcon size={18} className="nav-icon" />
-              <span>My Deliveries</span>
-            </NavLink>
-          </li>
-          <li>
-            <NavLink
-              to="/courier/history"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <ClockIcon size={18} className="nav-icon" />
-              <span>History</span>
-            </NavLink>
-          </li>
-          <li>
-            <NavLink
-              to="/courier/notifications"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <BellIcon size={18} className="nav-icon" />
-              <span>Notifications</span>
-            </NavLink>
-          </li>
-          <li>
-            <NavLink
-              to="/courier/profile"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <UserIcon size={18} className="nav-icon" />
-              <span>Profile</span>
-            </NavLink>
-          </li>
-        </ul>
+        <div className="nav-section">
+          <span className="nav-section-label">Operations</span>
+          <ul className="nav-list">
+            <li>
+              <NavLink
+                to="/courier/dashboard"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon-box"><HomeIcon size={18} className="nav-icon" /></span>
+                <span className="nav-item-label">Dashboard</span>
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/courier/deliveries"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon-box"><PackageIcon size={18} className="nav-icon" /></span>
+                <span className="nav-item-label">My Deliveries</span>
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/courier/history"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon-box"><ClockIcon size={18} className="nav-icon" /></span>
+                <span className="nav-item-label">History</span>
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/courier/notifications"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon-box"><BellIcon size={18} className="nav-icon" /></span>
+                <span className="nav-item-label">Notifications</span>
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/courier/profile"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon-box"><UserIcon size={18} className="nav-icon" /></span>
+                <span className="nav-item-label">Profile</span>
+              </NavLink>
+            </li>
+          </ul>
+        </div>
+
+        {switchableAreas.length > 0 && (
+          <div className="nav-section nav-section-secondary">
+            <span className="nav-section-label">Other Areas</span>
+            <ul className="nav-list">
+              {switchableAreas.map((area) => (
+                <li key={area.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(area.path)}
+                    className="nav-item nav-item-button"
+                    title={area.description}
+                  >
+                    <span className="nav-icon-box"><PackageIcon size={17} className="nav-icon" /></span>
+                    <span className="nav-item-label">{area.label}</span>
+                    <ChevronRightIcon size={14} className="nav-item-arrow" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </nav>
 
       <div className="sidebar-footer">
@@ -129,8 +163,8 @@ export const DesktopSidebar: React.FC = () => {
           <div className="courier-card-details">
             <span className="courier-card-name">{displayName}</span>
             <span className="courier-card-badge">
-              <ShieldCheckIcon size={12} color="#10B981" />
-              Verified Driver
+              <ShieldCheckIcon size={12} color="var(--success)" />
+              <span>Verified Driver</span>
             </span>
           </div>
         </div>
@@ -141,7 +175,7 @@ export const DesktopSidebar: React.FC = () => {
           className="sidebar-logout-btn"
           title="Sign out of Courier Portal"
         >
-          <LogoutIcon size={17} />
+          <span className="nav-icon-box"><LogoutIcon size={17} /></span>
           <span>Sign Out</span>
         </button>
       </div>

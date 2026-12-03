@@ -65,19 +65,30 @@ export async function finishGoogleLogin(code: string): Promise<void> {
   saveTokens(await post<Tokens>('/api/v1/auth/google/exchange', { code, verifier }));
 }
 
+let pendingRefresh: Promise<boolean> | null = null;
+
 /** Swaps the refresh token for a new pair (the old refresh token stops working: rotation). */
-export async function refresh(): Promise<boolean> {
+export function refresh(): Promise<boolean> {
+  if (pendingRefresh) {
+    return pendingRefresh;
+  }
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
-    return false;
+    return Promise.resolve(false);
   }
-  try {
-    saveTokens(await post<Tokens>('/api/v1/auth/refresh', { refresh_token: refreshToken }));
-    return true;
-  } catch {
-    clearTokens();
-    return false;
-  }
+  pendingRefresh = post<Tokens>('/api/v1/auth/refresh', { refresh_token: refreshToken })
+    .then((tokens) => {
+      saveTokens(tokens);
+      return true;
+    })
+    .catch(() => {
+      clearTokens();
+      return false;
+    })
+    .finally(() => {
+      pendingRefresh = null;
+    });
+  return pendingRefresh;
 }
 
 export async function logOut(): Promise<void> {
@@ -113,9 +124,13 @@ export async function authorizedFetch(url: string, init: RequestInit = {}): Prom
   }
   const send = () =>
     fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${getAccessToken() ?? ''}` } });
+  const tokenUsed = getAccessToken();
   let response = await send();
-  if (response.status === 401 && (await refresh())) {
-    response = await send();
+  if (response.status === 401) {
+    const alreadyRefreshed = Boolean(getAccessToken() && getAccessToken() !== tokenUsed);
+    if (alreadyRefreshed || (await refresh())) {
+      response = await send();
+    }
   }
   return response;
 }

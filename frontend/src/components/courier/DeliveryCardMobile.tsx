@@ -10,7 +10,20 @@ interface DeliveryCardMobileProps {
 
 export const DeliveryCardMobile: React.FC<DeliveryCardMobileProps> = ({ delivery }) => {
   const [copied, setCopied] = useState(false);
-  const isCompleted = ['DELIVERED', 'FAILED', 'CANCELLED'].includes(delivery.status);
+  const isTerminal = ['DELIVERED', 'CANCELLED'].includes(delivery.status);
+  const isFailed = delivery.status === 'FAILED';
+
+  const formattedAssignedAt = (() => {
+    if (!delivery.assignedAt) return 'Recently assigned';
+    const parsed = new Date(delivery.assignedAt);
+    if (Number.isNaN(parsed.getTime())) return delivery.assignedAt;
+    return parsed.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  })();
 
   const handleCopy = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -57,16 +70,16 @@ export const DeliveryCardMobile: React.FC<DeliveryCardMobileProps> = ({ delivery
 
       <div className="mobile-card-footer">
         <span className="mobile-timestamp">
-          {delivery.assignedAt}
+          {formattedAssignedAt}
         </span>
         <Link
           to={`/courier/deliveries/${delivery.trackingNumber}`}
-          className={`btn-action ${!isCompleted ? 'primary' : 'secondary'} mobile-action-btn`}
+          className={`btn-action ${!isTerminal ? 'primary' : 'secondary'} mobile-action-btn`}
         >
-          {!isCompleted ? (
+          {!isTerminal ? (
             <>
               <PencilIcon size={13} />
-              <span>Update Status</span>
+              <span>{isFailed ? 'Reattempt' : 'Update Status'}</span>
             </>
           ) : (
             <>

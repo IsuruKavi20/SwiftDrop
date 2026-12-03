@@ -84,7 +84,7 @@ export function CustomerPortal() {
         </div>)}
       </nav>
       <div className={s.sidebarBottom}>
-        {otherAreas('customer').filter(area=>area.id==='admin').map(area=><button key={area.id} type="button" className={s.navItem} onClick={()=>navigate(area.path)}><Icon name="shield" className={s.navIcon}/>Admin view</button>)}
+        {otherAreas('customer').filter(area=>area.id==='admin'||area.id==='courier').map(area=><button key={area.id} type="button" className={s.navItem} onClick={()=>navigate(area.path)}><Icon name={area.id==='courier'?'truck':'shield'} className={s.navIcon}/>{area.id==='courier'?'Courier portal':'Admin view'}</button>)}
         <div className={s.accountCard}>
           {profile?.pictureUrl
             ? <img className={s.accountPhoto} src={profile.pictureUrl} alt="" referrerPolicy="no-referrer" width={36} height={36}/>

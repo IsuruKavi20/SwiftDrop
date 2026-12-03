@@ -13,18 +13,18 @@ export const ActivityTimeline: React.FC<ActivityTimelineProps> = ({ updates }) =
       case 'DELIVERED':
         return {
           className: 'timeline-green',
-          icon: <CheckCircleIcon size={15} color="#FFFFFF" />,
+          icon: <CheckCircleIcon size={15} color="var(--success)" />,
         };
       case 'IN_TRANSIT':
       case 'OUT_FOR_DELIVERY':
         return {
           className: 'timeline-blue',
-          icon: <TruckIcon size={15} color="#FFFFFF" />,
+          icon: <TruckIcon size={15} color="var(--info)" />,
         };
       default:
         return {
           className: 'timeline-gold',
-          icon: <PackageIcon size={15} color="#181B20" />,
+          icon: <PackageIcon size={15} color="var(--primary-active)" />,
         };
     }
   };

@@ -1,6 +1,6 @@
 import { routes } from '../../../app/router';
 import { dispatcherPath } from '../../dispatcher/dispatcherRoutes';
-import { getAccessToken, readClaims } from './session';
+import { getAccessToken, hasCourierAccess, readClaims } from './session';
 
 const NEXT_KEY = 'swiftdrop.next';
 /** A merchant sign-up often finishes in another tab (the confirm-email link), so the wish must outlive the tab. */
@@ -72,8 +72,9 @@ export function withNext(page: string, next: string): string {
  * Where a user goes right after logging in: a remembered allowed page first (e.g. the merchant application, or the
  * merchant dashboard when they are already a merchant);
  * otherwise admins ("user:read") land on the admin overview (/admin), users with "merchant:api-access" land on the
- * merchant dashboard, customers (permission "parcel:read-own")
- * land on their dashboard, and every other role keeps the account page until its own home page exists.
+ * merchant dashboard, couriers ("delivery:read-own" / role "COURIER") land on the courier dashboard, customers
+ * (permission "parcel:read-own") land on their dashboard, and every other role keeps the account page until its own
+ * home page exists.
  * This only picks a page: the backend still checks permissions on every request.
  */
 export function landingPage(): string {
@@ -83,6 +84,7 @@ export function landingPage(): string {
 
   const claims = readClaims(token);
   const permissions = claims.entitlements ?? [];
+  const roles = claims.roles ?? [];
 
   // The merchant application is only for plain customers: admins and existing merchants ignore an old
   // "Sell with SwiftDrop" click (e.g. from testing) and go to their own area below
@@ -95,6 +97,10 @@ export function landingPage(): string {
   }
   if (permissions.includes('merchant:api-access')) {
     return routes.merchantDashboard;
+  }
+  // Couriers before customers: every account starts as CUSTOMER before COURIER is granted.
+  if (hasCourierAccess(permissions, roles)) {
+    return routes.courierDashboard;
   }
   if (permissions.includes('parcel:read-own')) {
     return routes.customerDashboard;

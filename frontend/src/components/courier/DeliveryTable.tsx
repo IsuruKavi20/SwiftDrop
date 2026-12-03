@@ -44,7 +44,8 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({ deliveries }) => {
         </thead>
         <tbody>
           {deliveries.map((delivery) => {
-            const isCompleted = ['DELIVERED', 'FAILED', 'CANCELLED'].includes(delivery.status);
+            const isTerminal = ['DELIVERED', 'CANCELLED'].includes(delivery.status);
+            const isFailed = delivery.status === 'FAILED';
             const isCopied = copiedId === delivery.trackingNumber;
 
             return (
@@ -98,12 +99,12 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({ deliveries }) => {
                 <td style={{ textAlign: 'right' }}>
                   <Link
                     to={`/courier/deliveries/${delivery.trackingNumber}`}
-                    className={`btn-action ${!isCompleted ? 'primary' : 'secondary'}`}
+                    className={`btn-action ${!isTerminal ? 'primary' : 'secondary'}`}
                   >
-                    {!isCompleted ? (
+                    {!isTerminal ? (
                       <>
                         <PencilIcon size={13} />
-                        <span>Update Status</span>
+                        <span>{isFailed ? 'Reattempt' : 'Update Status'}</span>
                         <ChevronRightIcon size={12} />
                       </>
                     ) : (

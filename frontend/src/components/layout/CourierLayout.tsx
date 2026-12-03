@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
+import { navigate, routes } from '../../app/router';
 import { env } from '../../config/env';
-import { refresh } from '../../features/auth/api/authApi';
-import { getAccessToken, readClaims } from '../../features/auth/lib/session';
+import { claimsWithFreshRoles } from '../../features/auth/lib/freshClaims';
+import { hasCourierAccess } from '../../features/auth/lib/session';
 
 export const CourierLayout: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(env.isCourierMockMode);
@@ -16,42 +17,19 @@ export const CourierLayout: React.FC = () => {
     }
 
     let isMounted = true;
-    (async () => {
-      let token = getAccessToken();
-      if (!token) {
-        const refreshed = await refresh();
-        if (!refreshed) {
-          if (isMounted) {
-            setAuthError('Authentication required. Please sign in with an authorized Courier account.');
-            setAuthChecked(true);
-          }
-          return;
-        }
-        token = getAccessToken();
+    void claimsWithFreshRoles('delivery:read-own').then((claims) => {
+      if (!isMounted) return;
+      if (!claims) {
+        navigate(routes.login, { replace: true });
+        return;
       }
 
-      if (token) {
-        try {
-          const claims = readClaims(token);
-          const roles = claims.roles || [];
-          const entitlements = claims.entitlements || [];
-          const isCourier = roles.includes('COURIER') || entitlements.includes('delivery:read-own');
-          if (!isCourier) {
-            if (isMounted) {
-              setAuthError('Access Denied: Your account does not hold COURIER permissions.');
-              setAuthChecked(true);
-            }
-            return;
-          }
-        } catch {
-          // Token claims parsing fallback
-        }
+      const isCourier = hasCourierAccess(claims.entitlements, claims.roles);
+      if (!isCourier) {
+        setAuthError('Access Denied: Your account does not hold COURIER permissions.');
       }
-
-      if (isMounted) {
-        setAuthChecked(true);
-      }
-    })();
+      setAuthChecked(true);
+    });
 
     return () => {
       isMounted = false;
@@ -60,43 +38,33 @@ export const CourierLayout: React.FC = () => {
 
   if (!authChecked) {
     return (
-      <div style={{ textAlign: 'center', padding: '100px 20px', color: '#746C65' }}>
-        <p style={{ fontSize: '16px', fontWeight: 600 }}>Verifying Courier Authorization...</p>
+      <div className="app-container courier-auth-screen">
+        <div className="courier-auth-card" role="status">
+          <div className="courier-auth-spinner" aria-hidden="true" />
+          <p className="courier-auth-title">Verifying Courier Authorization…</p>
+          <span className="courier-auth-sub">Syncing your SwiftDrop dispatch session</span>
+        </div>
       </div>
     );
   }
 
   if (authError) {
     return (
-      <div
-        style={{
-          maxWidth: '480px',
-          margin: '80px auto',
-          padding: '32px',
-          textAlign: 'center',
-          backgroundColor: '#FFFFFF',
-          borderRadius: '12px',
-          border: '1px solid var(--border)',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-        }}
-      >
-        <div style={{ fontSize: '32px', marginBottom: '12px' }}>🔒</div>
-        <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
-          Courier Access Control
-        </h2>
-        <p style={{ color: '#DC2626', fontWeight: 600, fontSize: '14px', marginBottom: '20px', lineHeight: 1.5 }}>
-          {authError}
-        </p>
-        <button
-          type="button"
-          className="btn-action primary"
-          onClick={() => {
-            window.location.href = '/';
-          }}
-          style={{ padding: '10px 24px', fontSize: '14px' }}
-        >
-          Return to Sign In
-        </button>
+      <div className="app-container courier-auth-screen">
+        <div className="courier-auth-card">
+          <div className="courier-auth-badge">🔒</div>
+          <h2 className="courier-auth-heading">Courier Access Control</h2>
+          <p className="courier-auth-error">{authError}</p>
+          <button
+            type="button"
+            className="btn-action primary btn-action-lg"
+            onClick={() => {
+              navigate(routes.account, { replace: true });
+            }}
+          >
+            Go to My Area
+          </button>
+        </div>
       </div>
     );
   }

@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { TopHeader } from '../../components/layout/TopHeader';
 import { DeliveryTable } from '../../components/courier/DeliveryTable';
 import { DeliveryCardMobile } from '../../components/courier/DeliveryCardMobile';
-import { SearchIcon, FilterIcon, RefreshIcon } from '../../components/common/Icons';
+import { StatusFilterDropdown } from '../../components/courier/StatusFilterDropdown';
+import { SearchIcon, RefreshIcon } from '../../components/common/Icons';
 import { courierService } from '../../services/courier/courierService';
 import type { DeliverySummary, StatusFilterOption } from '../../types/courier';
 
 const STATUS_FILTERS: { key: StatusFilterOption; label: string }[] = [
   { key: 'ALL', label: 'All Shipments' },
-  { key: 'PENDING', label: 'Pending' },
+  { key: 'CONFIRMED', label: 'Confirmed' },
   { key: 'PICKED_UP', label: 'Picked Up' },
   { key: 'IN_TRANSIT', label: 'In Transit' },
   { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
@@ -93,30 +94,18 @@ export const MyDeliveriesPage: React.FC = () => {
             )}
           </div>
 
-          <div className="toolbar-stats-counter">
-            <span className="counter-number">{deliveries.length}</span>
-            <span className="counter-label">Parcels Found</span>
+          <div className="toolbar-right-group">
+            <div className="toolbar-stats-counter">
+              <span className="counter-number">{deliveries.length}</span>
+              <span className="counter-label">Parcels Found</span>
+            </div>
+            <StatusFilterDropdown
+              value={statusFilter}
+              options={STATUS_FILTERS}
+              onChange={setStatusFilter}
+              ariaLabel="Filter shipments by status"
+            />
           </div>
-        </div>
-
-        {/* Filter Segment Tabs */}
-        <div className="filter-tabs-wrapper deliveries-filter-scroll" role="tablist" aria-label="Status filter tabs">
-          <div className="filter-tabs-icon-label">
-            <FilterIcon size={14} color="var(--text-muted)" />
-            <span>Filter:</span>
-          </div>
-          {STATUS_FILTERS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.key}
-              className={`filter-tab ${statusFilter === tab.key ? 'active' : ''}`}
-              onClick={() => setStatusFilter(tab.key)}
-            >
-              <span>{tab.label}</span>
-            </button>
-          ))}
         </div>
 
         {/* Table / List Container */}

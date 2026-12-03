@@ -44,7 +44,18 @@ export interface StatusHistoryItem {
   toStatus: ParcelStatus;
   changedBy: string;
   timestamp: string;
+  location?: string;
   notes?: string;
+}
+
+export interface DeliveryParcel {
+  id: string;
+  description?: string;
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  declaredValue?: number;
 }
 
 export interface DeliveryProof {
@@ -64,6 +75,14 @@ export interface DeliveryFailure {
 }
 
 export interface DeliveryDetails extends DeliverySummary {
+  deliveryType?: string;
+  pickupContactName?: string;
+  pickupContactPhone?: string;
+  pickupAddress?: string;
+  pickupCity?: string;
+  pickupPostalCode?: string;
+  deliveredAt?: string;
+  parcels?: DeliveryParcel[];
   statusHistory: StatusHistoryItem[];
   proof?: DeliveryProof;
   failure?: DeliveryFailure;

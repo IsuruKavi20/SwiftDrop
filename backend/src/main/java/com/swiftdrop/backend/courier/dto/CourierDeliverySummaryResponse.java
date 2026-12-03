@@ -27,8 +27,12 @@ public record CourierDeliverySummaryResponse(
 
     public static CourierDeliverySummaryResponse from(Delivery delivery) {
         DeliveryAddress dest = delivery.getDestinationAddress().orElse(null);
-        boolean today = delivery.getCreatedAt() != null &&
-                delivery.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().equals(LocalDate.now());
+        LocalDate now = LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
+        boolean today = (delivery.getCreatedAt() != null &&
+                delivery.getCreatedAt().atZone(zone).toLocalDate().equals(now))
+                || (delivery.getUpdatedAt() != null &&
+                delivery.getUpdatedAt().atZone(zone).toLocalDate().equals(now));
 
         return new CourierDeliverySummaryResponse(
                 delivery.getId(),
