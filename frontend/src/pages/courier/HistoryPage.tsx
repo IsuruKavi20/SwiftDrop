@@ -61,11 +61,11 @@ export const HistoryPage: React.FC = () => {
             <span>Total Closed: <strong>{history.length}</strong></span>
           </div>
           <div className="history-kpi-pill green">
-            <CheckCircleIcon size={16} color="#059669" />
+            <CheckCircleIcon size={16} color="var(--success)" />
             <span>Delivered: <strong>{deliveredCount}</strong></span>
           </div>
           <div className="history-kpi-pill red">
-            <AlertCircleIcon size={16} color="#DC2626" />
+            <AlertCircleIcon size={16} color="var(--danger)" />
             <span>Failed: <strong>{failedCount}</strong></span>
           </div>
         </div>

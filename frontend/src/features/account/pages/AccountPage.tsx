@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { navigate, routes } from '../../../app/router';
 import { logOut, refresh } from '../../auth/api/authApi';
-import { getAccessToken } from '../../auth/lib/session';
+import { getAccessToken, readClaims } from '../../auth/lib/session';
 import { currentAreas } from '../../auth/lib/areas';
 import { AuthLayout } from '../../auth/components/AuthLayout';
 import { Alert } from '../../auth/components/FormControls';
 import styles from '../../auth/components/FormControls.module.css';
 
 /**
- * /account: sends a signed-in user to their main area (admin, merchant or customer). Only a login with no
+ * /account: sends a signed-in user to their main area (admin, merchant, courier or customer). Only a login with no
  * screens yet stays here. Replaces the old developer page that showed ids and permissions.
  */
 export function AccountPage() {
@@ -17,12 +17,29 @@ export function AccountPage() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      if (!getAccessToken() && !(await refresh())) {
+      const token = getAccessToken();
+      let expired = false;
+      if (token) {
+        try {
+          expired = readClaims(token).exp <= Date.now() / 1000;
+        } catch {
+          expired = true;
+        }
+      }
+      if ((!token || expired) && !(await refresh())) {
+        if (active) navigate(routes.login, { replace: true });
+        return;
+      }
+
+      let [main] = currentAreas();
+      if (!main && (await refresh())) {
+        [main] = currentAreas();
+      }
+      if (!active) return;
+      if (!getAccessToken()) {
         navigate(routes.login, { replace: true });
         return;
       }
-      const [main] = currentAreas();
-      if (!active) return;
       if (main) navigate(main.path, { replace: true });
       else setNoArea(true);
     })();

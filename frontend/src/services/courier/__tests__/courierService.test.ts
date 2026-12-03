@@ -128,3 +128,82 @@ test('ApiError - Preserves HTTP status and validation field errors', () => {
     nextStatus: 'Cannot transition from DELIVERED to IN_TRANSIT',
   });
 });
+
+test('HttpCourierDataServiceImpl - Maps backend detail DTO fields (timestamp, location, pickupStreetAddress, parcels)', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSessionStorage = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = {
+    getItem: () => 'test-access-token',
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  };
+
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        id: 42,
+        trackingNumber: 'SD-TUXLTZGRRN',
+        deliveryType: 'STANDARD',
+        status: 'CONFIRMED',
+        specialInstructions: 'Call on arrival',
+        recipientName: 'Test Customer',
+        recipientPhone: '0712345678',
+        deliveryAddress: '50 Main Street',
+        city: 'Nugegoda',
+        postalCode: '',
+        pickupContactName: 'Merchant Hub',
+        pickupContactPhone: '0771000000',
+        pickupStreetAddress: '10 Galle Road',
+        pickupCity: 'Colombo',
+        pickupPostalCode: '00300',
+        assignedAt: twoHoursAgo,
+        isToday: true,
+        parcels: [
+          {
+            id: 7,
+            description: 'Electronics Box',
+            weightKg: 1.5,
+            lengthCm: 30,
+            widthCm: 20,
+            heightCm: 10,
+          },
+        ],
+        statusHistory: [
+          {
+            id: 101,
+            status: 'CONFIRMED',
+            location: 'Colombo Hub',
+            description: 'Booking confirmed by merchant',
+            timestamp: twoHoursAgo,
+            recordedByName: 'Ekanayake',
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )) as typeof fetch;
+
+  try {
+    const service = new HttpCourierDataServiceImpl('http://localhost:8080');
+    const detail = await service.getDeliveryDetails('SD-TUXLTZGRRN');
+
+    assert.ok(detail !== null);
+    assert.equal(detail!.deliveryType, 'STANDARD');
+    assert.equal(detail!.pickupAddress, '10 Galle Road');
+    assert.equal(detail!.pickupContactName, 'Merchant Hub');
+    assert.equal(detail!.parcels?.length, 1);
+    assert.equal(detail!.parcels?.[0].description, 'Electronics Box');
+    assert.equal(detail!.statusHistory.length, 1);
+    assert.equal(detail!.statusHistory[0].timestamp, '2h ago');
+    assert.equal(detail!.statusHistory[0].location, 'Colombo Hub');
+    assert.equal(detail!.statusHistory[0].notes, 'Booking confirmed by merchant');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalSessionStorage === undefined) {
+      delete (globalThis as { sessionStorage?: Storage }).sessionStorage;
+    } else {
+      (globalThis as { sessionStorage?: Storage }).sessionStorage = originalSessionStorage;
+    }
+  }
+});

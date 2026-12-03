@@ -31,9 +31,47 @@ function getPermittedNextStatuses(current?: ParcelStatus): ParcelStatus[] {
       return ['IN_TRANSIT'];
     case 'FAILED':
       return ['OUT_FOR_DELIVERY', 'IN_TRANSIT'];
+    case 'DELIVERED':
+    case 'CANCELLED':
     default:
-      return ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
+      return [];
   }
+}
+
+function getAdvanceButtonLabel(current?: ParcelStatus): string {
+  switch (current) {
+    case 'PENDING':
+    case 'CONFIRMED':
+      return 'Mark Picked Up';
+    case 'PICKED_UP':
+      return 'Mark In Transit';
+    case 'IN_TRANSIT':
+      return 'Out for Delivery';
+    case 'FAILED':
+      return 'Reattempt Delivery';
+    default:
+      return 'Update Status';
+  }
+}
+
+function formatDateTime(dateStr?: string): string {
+  if (!dateStr) return 'Recently assigned';
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function formatAddressLine(street?: string, city?: string, postalCode?: string): string {
+  const main = [street?.trim(), city?.trim()].filter(Boolean).join(', ');
+  const postal = postalCode?.trim();
+  if (main && postal) return `${main} (${postal})`;
+  return main || postal || 'Address unavailable';
 }
 
 const STEPS: { status: ParcelStatus; label: string }[] = [
@@ -54,7 +92,8 @@ export const DeliveryDetailPage: React.FC = () => {
 
   // Status Action Form State
   const [actionType, setActionType] = useState<'NONE' | 'ADVANCE' | 'CONFIRM' | 'FAIL'>('NONE');
-  const [nextStatus, setNextStatus] = useState<ParcelStatus>('IN_TRANSIT');
+  const [nextStatus, setNextStatus] = useState<ParcelStatus>('PICKED_UP');
+  const [actionLocation, setActionLocation] = useState<string>('');
   const [actionNotes, setActionNotes] = useState<string>('');
   const [signName, setSignName] = useState<string>('');
   const [failureReason, setFailureReason] = useState<string>('RECIPIENT_UNAVAILABLE');
@@ -63,6 +102,26 @@ export const DeliveryDetailPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedTracking, setCopiedTracking] = useState<boolean>(false);
   const [copiedAddress, setCopiedAddress] = useState<boolean>(false);
+
+  const syncNextStatus = (status?: ParcelStatus) => {
+    const allowed = getPermittedNextStatuses(status);
+    if (allowed.length > 0) {
+      setNextStatus(allowed[0]);
+    }
+  };
+
+  const openActionModal = (type: 'ADVANCE' | 'CONFIRM' | 'FAIL') => {
+    setActionError(null);
+    setActionNotes('');
+    setActionLocation(delivery?.city || '');
+    if (type === 'ADVANCE') {
+      syncNextStatus(delivery?.status);
+    }
+    if (type === 'CONFIRM' && !signName && delivery?.recipientName) {
+      setSignName(delivery.recipientName);
+    }
+    setActionType(type);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -78,17 +137,7 @@ export const DeliveryDetailPage: React.FC = () => {
             setError(`Parcel with tracking number "${trackingNumber}" was not found.`);
           } else {
             setDelivery(data);
-            if (data.status === 'PENDING' || data.status === 'CONFIRMED') {
-              setNextStatus('PICKED_UP');
-            } else if (data.status === 'PICKED_UP') {
-              setNextStatus('IN_TRANSIT');
-            } else if (data.status === 'IN_TRANSIT') {
-              setNextStatus('OUT_FOR_DELIVERY');
-            } else if (data.status === 'FAILED') {
-              setNextStatus('OUT_FOR_DELIVERY');
-            } else if (data.status === 'OUT_FOR_DELIVERY') {
-              setNextStatus('IN_TRANSIT');
-            }
+            syncNextStatus(data.status);
           }
         }
       } catch (err: unknown) {
@@ -118,7 +167,9 @@ export const DeliveryDetailPage: React.FC = () => {
 
   const handleCopyAddress = () => {
     if (!delivery) return;
-    const full = `${delivery.deliveryAddress}, ${delivery.city} ${delivery.postalCode}`;
+    const full = [delivery.deliveryAddress, delivery.city, delivery.postalCode]
+      .filter((part) => Boolean(part && part.trim()))
+      .join(', ');
     navigator.clipboard.writeText(full);
     setCopiedAddress(true);
     setTimeout(() => setCopiedAddress(false), 2000);
@@ -128,17 +179,27 @@ export const DeliveryDetailPage: React.FC = () => {
     e.preventDefault();
     if (!delivery) return;
 
+    const allowed = getPermittedNextStatuses(delivery.status);
+    const targetStatus = allowed.includes(nextStatus) ? nextStatus : allowed[0];
+    if (!targetStatus) {
+      setActionError('No further status transitions are permitted for this parcel.');
+      return;
+    }
+
     try {
       setSubmitting(true);
       setActionError(null);
       const updated = await courierService.updateDeliveryStatus(delivery.trackingNumber, {
-        nextStatus,
-        notes: actionNotes,
+        nextStatus: targetStatus,
+        location: actionLocation.trim() || undefined,
+        notes: actionNotes.trim() || undefined,
       });
       setDelivery(updated);
-      setActionSuccess(`Status advanced to ${nextStatus.replace(/_/g, ' ')}!`);
+      syncNextStatus(updated.status);
+      setActionSuccess(`Status updated to ${updated.status.replace(/_/g, ' ')}! Customer & merchant tracking synced.`);
       setActionType('NONE');
       setActionNotes('');
+      setActionLocation('');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update status.';
       setActionError(msg);
@@ -160,12 +221,16 @@ export const DeliveryDetailPage: React.FC = () => {
       setSubmitting(true);
       setActionError(null);
       const updated = await courierService.confirmDelivery(delivery.trackingNumber, {
-        recipientSignName: signName,
-        deliveryNotes: actionNotes,
+        recipientSignName: signName.trim(),
+        deliveryNotes: actionNotes.trim() || undefined,
+        location: actionLocation.trim() || undefined,
       });
       setDelivery(updated);
-      setActionSuccess('Delivery confirmed and signature proof logged successfully!');
+      syncNextStatus(updated.status);
+      setActionSuccess('Delivery confirmed and proof recorded! Customer & merchant notified.');
       setActionType('NONE');
+      setActionNotes('');
+      setActionLocation('');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to confirm delivery.';
       setActionError(msg);
@@ -188,11 +253,15 @@ export const DeliveryDetailPage: React.FC = () => {
       setActionError(null);
       const updated = await courierService.reportFailure(delivery.trackingNumber, {
         failureReason,
-        failureRemarks: actionNotes,
+        failureRemarks: actionNotes.trim(),
+        location: actionLocation.trim() || undefined,
       });
       setDelivery(updated);
-      setActionSuccess('Delivery marked as failed. Dispatcher notified.');
+      syncNextStatus(updated.status);
+      setActionSuccess('Delivery failure logged. Customer, merchant & dispatcher updated.');
       setActionType('NONE');
+      setActionNotes('');
+      setActionLocation('');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to report failure.';
       setActionError(msg);
@@ -218,7 +287,7 @@ export const DeliveryDetailPage: React.FC = () => {
     return (
       <div className="dashboard-error-card">
         <div className="dashboard-error-icon">
-          <AlertCircleIcon size={32} color="#EF4444" />
+          <AlertCircleIcon size={32} color="var(--danger)" />
         </div>
         <h2 className="dashboard-error-title">Parcel Record Unavailable</h2>
         <p className="dashboard-error-text">
@@ -238,16 +307,36 @@ export const DeliveryDetailPage: React.FC = () => {
 
   const isDelivered = delivery.status === 'DELIVERED';
   const isFailed = delivery.status === 'FAILED';
-  const isCompleted = isDelivered || isFailed;
+  const isCancelled = delivery.status === 'CANCELLED';
+  const isTerminal = isDelivered || isCancelled;
 
-  // Compute current step index
-  const currentStepIdx = STEPS.findIndex((s) => s.status === delivery.status);
+  const permittedNextStatuses = getPermittedNextStatuses(delivery.status);
+  const canAdvance = permittedNextStatuses.length > 0;
+  const canConfirm = delivery.status === 'OUT_FOR_DELIVERY';
+  const canFail = delivery.status === 'IN_TRANSIT' || delivery.status === 'OUT_FOR_DELIVERY';
+
+  // Compute current step index (for FAILED, highlight progress up to Out for Delivery)
+  const rawStepIdx = STEPS.findIndex((s) => s.status === delivery.status);
+  const currentStepIdx = isFailed ? 3 : rawStepIdx;
+  const formattedDestAddress = formatAddressLine(
+    delivery.deliveryAddress,
+    delivery.city,
+    delivery.postalCode
+  );
+  const formattedPickupAddress = formatAddressLine(
+    delivery.pickupAddress,
+    delivery.pickupCity,
+    delivery.pickupPostalCode
+  );
+  const hasPickupInfo = Boolean(
+    delivery.pickupContactName || delivery.pickupContactPhone || delivery.pickupAddress || delivery.pickupCity
+  );
 
   return (
     <>
       <TopHeader
         title={`Parcel ${delivery.trackingNumber}`}
-        subtitle={`Scheduled delivery to ${delivery.recipientName} • ${delivery.city}`}
+        subtitle={`Scheduled delivery to ${delivery.recipientName}${delivery.city ? ` • ${delivery.city}` : ''}`}
       />
 
       {/* Navigation Breadcrumb Bar */}
@@ -257,7 +346,9 @@ export const DeliveryDetailPage: React.FC = () => {
           <span>Back to Deliveries</span>
         </Link>
         <div className="detail-header-status-wrap">
-          <span className="detail-assigned-label">ASSIGNED ROUTE</span>
+          <span className="detail-assigned-label">
+            {delivery.deliveryType ? `${delivery.deliveryType} ROUTE` : 'ASSIGNED ROUTE'}
+          </span>
           <StatusBadge status={delivery.status} size="md" />
         </div>
       </div>
@@ -322,36 +413,44 @@ export const DeliveryDetailPage: React.FC = () => {
                 )}
               </button>
             </div>
-            <span className="detail-assigned-time">Assigned at: {delivery.assignedAt || 'Recently assigned'}</span>
+            <span className="detail-assigned-time">
+              Booked / Assigned: {formatDateTime(delivery.assignedAt)}
+            </span>
           </div>
 
           <div className="detail-quick-actions">
-            {!isCompleted ? (
+            {!isTerminal ? (
               <>
-                <button
-                  type="button"
-                  className="btn-action primary btn-action-lg"
-                  onClick={() => setActionType('ADVANCE')}
-                >
-                  <TruckIcon size={16} />
-                  <span>Update Status</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-action btn-confirm-lg"
-                  onClick={() => setActionType('CONFIRM')}
-                >
-                  <CheckCircleIcon size={16} color="#FFFFFF" />
-                  <span>Confirm Delivered</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-action btn-fail-lg"
-                  onClick={() => setActionType('FAIL')}
-                >
-                  <AlertCircleIcon size={16} color="#DC2626" />
-                  <span>Report Failure</span>
-                </button>
+                {canConfirm && (
+                  <button
+                    type="button"
+                    className="btn-action btn-confirm-lg"
+                    onClick={() => openActionModal('CONFIRM')}
+                  >
+                    <CheckCircleIcon size={16} color="#FFFFFF" />
+                    <span>Confirm Delivered</span>
+                  </button>
+                )}
+                {canAdvance && (
+                  <button
+                    type="button"
+                    className={`btn-action ${canConfirm ? 'secondary' : 'primary'} btn-action-lg`}
+                    onClick={() => openActionModal('ADVANCE')}
+                  >
+                    <TruckIcon size={16} />
+                    <span>{canConfirm ? 'Return to Transit' : getAdvanceButtonLabel(delivery.status)}</span>
+                  </button>
+                )}
+                {canFail && (
+                  <button
+                    type="button"
+                    className="btn-action btn-fail-lg"
+                    onClick={() => openActionModal('FAIL')}
+                  >
+                    <AlertCircleIcon size={16} color="#DC2626" />
+                    <span>Report Failure</span>
+                  </button>
+                )}
               </>
             ) : (
               <div className="detail-completed-badge-card">
@@ -363,7 +462,7 @@ export const DeliveryDetailPage: React.FC = () => {
                 ) : (
                   <span className="completed-tag failed">
                     <AlertCircleIcon size={16} color="#DC2626" />
-                    Delivery Attempt Failed
+                    Delivery Cancelled
                   </span>
                 )}
               </div>
@@ -388,7 +487,7 @@ export const DeliveryDetailPage: React.FC = () => {
                     {isFailedStep ? (
                       <AlertCircleIcon size={14} color="#FFFFFF" />
                     ) : isPast ? (
-                      <CheckIcon size={14} color={isCurrent ? '#181B20' : '#FFFFFF'} />
+                      <CheckIcon size={14} color={isCurrent ? 'var(--text-primary)' : '#fff7e1'} />
                     ) : (
                       <span className="step-num">{idx + 1}</span>
                     )}
@@ -413,13 +512,15 @@ export const DeliveryDetailPage: React.FC = () => {
               <span className="spec-value-large">{delivery.recipientName}</span>
             </div>
 
-            <div className="detail-info-block">
-              <span className="spec-label">Contact Number</span>
-              <a href={`tel:${delivery.recipientPhone}`} className="spec-phone-link">
-                <PhoneIcon size={15} />
-                <span>{delivery.recipientPhone}</span>
-              </a>
-            </div>
+            {delivery.recipientPhone && (
+              <div className="detail-info-block">
+                <span className="spec-label">Contact Number</span>
+                <a href={`tel:${delivery.recipientPhone}`} className="spec-phone-link">
+                  <PhoneIcon size={15} />
+                  <span>{delivery.recipientPhone}</span>
+                </a>
+              </div>
+            )}
 
             <div className="detail-info-block">
               <div className="spec-label-row">
@@ -435,7 +536,9 @@ export const DeliveryDetailPage: React.FC = () => {
                   </button>
                   <a
                     href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      `${delivery.deliveryAddress}, ${delivery.city} ${delivery.postalCode}`
+                      [delivery.deliveryAddress, delivery.city, delivery.postalCode]
+                        .filter((part) => Boolean(part && part.trim()))
+                        .join(', ')
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -449,9 +552,7 @@ export const DeliveryDetailPage: React.FC = () => {
               </div>
               <div className="spec-address-box">
                 <LocationPinIcon size={16} color="var(--primary-active)" className="address-box-pin" />
-                <span className="spec-address-text">
-                  {delivery.deliveryAddress}, {delivery.city} ({delivery.postalCode})
-                </span>
+                <span className="spec-address-text">{formattedDestAddress}</span>
               </div>
             </div>
 
@@ -462,6 +563,59 @@ export const DeliveryDetailPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {hasPickupInfo && (
+            <div className="content-card detail-spec-card">
+              <h2 className="card-title">Pickup Location & Sender</h2>
+              {delivery.pickupContactName && (
+                <div className="detail-info-block">
+                  <span className="spec-label">Sender / Merchant Contact</span>
+                  <span className="spec-value-large">{delivery.pickupContactName}</span>
+                </div>
+              )}
+              {delivery.pickupContactPhone && (
+                <div className="detail-info-block">
+                  <span className="spec-label">Pickup Phone</span>
+                  <a href={`tel:${delivery.pickupContactPhone}`} className="spec-phone-link">
+                    <PhoneIcon size={15} />
+                    <span>{delivery.pickupContactPhone}</span>
+                  </a>
+                </div>
+              )}
+              <div className="detail-info-block">
+                <span className="spec-label">Pickup Address</span>
+                <div className="spec-address-box">
+                  <LocationPinIcon size={16} color="var(--primary-active)" className="address-box-pin" />
+                  <span className="spec-address-text">{formattedPickupAddress}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {delivery.parcels && delivery.parcels.length > 0 && (
+            <div className="content-card detail-spec-card">
+              <h2 className="card-title">Parcel Manifest ({delivery.parcels.length})</h2>
+              <div className="parcel-manifest-list">
+                {delivery.parcels.map((parcel, idx) => (
+                  <div key={parcel.id} className="parcel-manifest-item">
+                    <div className="parcel-manifest-main">
+                      <span className="parcel-manifest-name">
+                        {parcel.description || `Parcel #${idx + 1}`}
+                      </span>
+                      {parcel.weightKg != null && (
+                        <span className="parcel-manifest-meta">{parcel.weightKg} kg</span>
+                      )}
+                    </div>
+                    {parcel.lengthCm != null && parcel.widthCm != null && parcel.heightCm != null && (
+                      <span className="parcel-manifest-dims">
+                        {parcel.lengthCm} × {parcel.widthCm} × {parcel.heightCm} cm
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Evidence or Audit History */}
@@ -506,7 +660,7 @@ export const DeliveryDetailPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="failure-title">Delivery Failure Logged</h3>
-                  <span className="failure-sub">Issue flagged for dispatch re-routing</span>
+                  <span className="failure-sub">You can reattempt delivery or return to hub using Reattempt Delivery</span>
                 </div>
               </div>
               <div className="failure-body-content">
@@ -514,7 +668,7 @@ export const DeliveryDetailPage: React.FC = () => {
                   Reason: <strong>{delivery.failure.failureReason.replace(/_/g, ' ')}</strong>
                 </div>
                 <p className="failure-remarks-text">"{delivery.failure.failureRemarks}"</p>
-                <span className="failure-time-text">Logged on: {delivery.failure.reportedAt || 'Today'}</span>
+                <span className="failure-time-text">Logged: {delivery.failure.reportedAt || 'Today'}</span>
               </div>
             </div>
           )}
@@ -529,20 +683,21 @@ export const DeliveryDetailPage: React.FC = () => {
                 {delivery.statusHistory.map((item) => (
                   <div key={item.id} className="timeline-item">
                     <div className="timeline-icon-badge timeline-gold">
-                      <ClockIcon size={14} color="#181B20" />
+                      <ClockIcon size={14} color="var(--primary-active)" />
                     </div>
                     <div className="timeline-content">
                       <div className="audit-step-title">
                         {item.fromStatus ? (
                           <>
-                            <span className="audit-prev-status">{item.fromStatus}</span>
+                            <span className="audit-prev-status">{item.fromStatus.replace(/_/g, ' ')}</span>
                             <span className="audit-arrow">→</span>
                           </>
                         ) : null}
-                        <span className="audit-next-status">{item.toStatus}</span>
+                        <span className="audit-next-status">{item.toStatus.replace(/_/g, ' ')}</span>
                       </div>
                       <span className="timeline-sub">
                         By {item.changedBy} • {item.timestamp}
+                        {item.location ? ` • ${item.location}` : ''}
                       </span>
                       {item.notes && <p className="audit-notes-box">{item.notes}</p>}
                     </div>
@@ -562,8 +717,8 @@ export const DeliveryDetailPage: React.FC = () => {
           <div className="modal-window" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3 className="modal-title">Advance Parcel Status</h3>
-                <span className="modal-subtitle">Transition delivery along the verified lifecycle graph</span>
+                <h3 className="modal-title">Update Parcel Status</h3>
+                <span className="modal-subtitle">Updates customer & merchant live tracking immediately</span>
               </div>
               <button
                 type="button"
@@ -581,7 +736,7 @@ export const DeliveryDetailPage: React.FC = () => {
                   onChange={(e) => setNextStatus(e.target.value as ParcelStatus)}
                   className="form-select"
                 >
-                  {getPermittedNextStatuses(delivery?.status).map((st) => (
+                  {permittedNextStatuses.map((st) => (
                     <option key={st} value={st}>
                       {st.replace(/_/g, ' ')}
                     </option>
@@ -590,10 +745,21 @@ export const DeliveryDetailPage: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Status Notes / Location (Optional)</label>
+                <label className="form-label">Current Location (Optional)</label>
                 <input
                   type="text"
-                  placeholder="e.g. Arrived at Colombo 03 distribution hub"
+                  placeholder="e.g. Colombo 03 Hub, Nugegoda"
+                  value={actionLocation}
+                  onChange={(e) => setActionLocation(e.target.value)}
+                  className="form-input"
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Status Notes (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Parcel collected from sender and scanned"
                   value={actionNotes}
                   onChange={(e) => setActionNotes(e.target.value)}
                   className="form-input"
@@ -613,7 +779,7 @@ export const DeliveryDetailPage: React.FC = () => {
                   disabled={submitting}
                   className="btn-action primary"
                 >
-                  {submitting ? 'Saving Progress...' : 'Confirm Status Transition'}
+                  {submitting ? 'Saving Progress...' : 'Confirm Status Update'}
                 </button>
               </div>
             </form>
@@ -652,6 +818,17 @@ export const DeliveryDetailPage: React.FC = () => {
                   onChange={(e) => setSignName(e.target.value)}
                   className="form-input"
                   autoFocus
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Handover Location (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Customer front gate, Reception desk"
+                  value={actionLocation}
+                  onChange={(e) => setActionLocation(e.target.value)}
+                  className="form-input"
                 />
               </div>
 
@@ -697,7 +874,7 @@ export const DeliveryDetailPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="modal-title">Report Delivery Failure</h3>
-                <span className="modal-subtitle">Document attempt failure reason for dispatcher audit</span>
+                <span className="modal-subtitle">Document attempt failure reason for customer, merchant & dispatch</span>
               </div>
               <button
                 type="button"
@@ -723,6 +900,17 @@ export const DeliveryDetailPage: React.FC = () => {
                   <option value="WEATHER_DELAY">Severe Weather / Road Blockage</option>
                   <option value="OTHER">Other Operational Issue</option>
                 </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Attempt Location (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 50 Main Street front gate"
+                  value={actionLocation}
+                  onChange={(e) => setActionLocation(e.target.value)}
+                  className="form-input"
+                />
               </div>
 
               <div className="form-group">

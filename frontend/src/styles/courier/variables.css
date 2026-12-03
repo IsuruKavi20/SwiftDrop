@@ -1,95 +1,105 @@
 :root {
-  /* Brand Identity Colors (SwiftDrop Logistics) */
-  --primary: #F59E0B;
-  --primary-hover: #D97706;
-  --primary-active: #B45309;
-  --primary-light: #FEF3C7;
-  --primary-subtle: #FFFDF5;
-  --primary-glow: rgba(245, 158, 11, 0.28);
-  --primary-gradient: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
-  --hero-gradient: linear-gradient(135deg, #1E232B 0%, #15181E 100%);
+  /* SwiftDrop Unified Brand Palette (aligned with theme.css, Customer, Merchant & Admin portals) */
+  --primary: #f4d58d;
+  --primary-hover: #ebc974;
+  --primary-active: #856019;
+  --primary-light: #fff3d2;
+  --primary-subtle: #fff9ea;
+  --primary-glow: rgba(244, 213, 141, 0.45);
+  --primary-gradient: linear-gradient(135deg, #f4d58d 0%, #e4b956 100%);
+  --hero-gradient: radial-gradient(60% 85% at 86% 26%, rgba(244, 213, 141, 0.24), transparent 70%),
+    radial-gradient(rgba(255, 247, 225, 0.085) 1px, transparent 1px) 0 0 / 20px 20px,
+    #3f2f1f;
 
-  /* Charcoal Logistics Slate */
-  --charcoal: #0F172A;
-  --charcoal-hover: #1E293B;
-  --charcoal-light: #334155;
+  /* Warm Espresso Ink */
+  --charcoal: #3f2f1f;
+  --charcoal-hover: #2e2216;
+  --charcoal-light: #594b3c;
 
-  /* Neutral Palette */
-  --background: #F8FAFC;
-  --surface: #FFFFFF;
-  --surface-hover: #F8FAFC;
-  --surface-raised: #FFFFFF;
-  --surface-subtle: #F1F5F9;
+  /* Light Warm Ivory Page Background & Crisp White Frosted Glass Surfaces */
+  --background: #fdfaf3;
+  --surface: rgba(255, 255, 255, 0.94);
+  --surface-solid: #ffffff;
+  --surface-hover: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-subtle: rgba(255, 255, 255, 0.88);
 
-  --sidebar-bg: #FFFFFF;
-  --sidebar-border: #E2E8F0;
+  --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.9) 100%);
+  --glass-bg-strong: linear-gradient(160deg, #ffffff 0%, rgba(255, 255, 255, 0.96) 100%);
+  --glass-border: rgba(235, 229, 217, 0.95);
+  --glass-highlight: inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(232, 226, 214, 0.35);
+  --glass-blur: blur(20px) saturate(1.35);
 
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #94A3B8;
-  --text-inverse: #FFFFFF;
+  --sidebar-bg: rgba(255, 255, 255, 0.95);
+  --sidebar-border: rgba(232, 226, 214, 0.95);
 
-  --border: #E2E8F0;
-  --border-subtle: #F1F5F9;
-  --border-strong: #CBD5E1;
+  --text-primary: #3f2f1f;
+  --text-secondary: #594b3c;
+  --text-muted: #7c6f61;
+  --text-inverse: #fff7e1;
 
-  /* Semantic Status Colors */
-  --success: #10B981;
-  --success-hover: #059669;
-  --success-bg: #ECFDF5;
-  --success-border: #A7F3D0;
-  --success-text: #065F46;
+  --border: #e3dccb;
+  --border-subtle: #efe7d6;
+  --border-strong: #d5c7ad;
 
-  --info: #2563EB;
-  --info-hover: #1D4ED8;
-  --info-bg: #EFF6FF;
-  --info-border: #BFDBFE;
-  --info-text: #1E40AF;
+  /* Semantic Status Colors (harmonized with SwiftDrop portals) */
+  --success: #2e6b3a;
+  --success-hover: #24572e;
+  --success-bg: #e2f4e6;
+  --success-border: #c1e3c8;
+  --success-text: #255a30;
 
-  --warning: #F59E0B;
-  --warning-hover: #D97706;
-  --warning-bg: #FFFBEB;
-  --warning-border: #FDE68A;
-  --warning-text: #92400E;
+  --info: #336b84;
+  --info-hover: #28576c;
+  --info-bg: #e4f0f7;
+  --info-border: #c2dae8;
+  --info-text: #27566c;
 
-  --danger: #EF4444;
-  --danger-hover: #DC2626;
-  --danger-bg: #FEF2F2;
-  --danger-border: #FECACA;
-  --danger-text: #991B1B;
+  --warning: #b88424;
+  --warning-hover: #996b17;
+  --warning-bg: #fff2cf;
+  --warning-border: #edd79b;
+  --warning-text: #855a10;
 
-  --purple: #8B5CF6;
-  --purple-bg: #F5F3FF;
-  --purple-border: #DDD6FE;
-  --purple-text: #5B21B6;
+  --danger: #b3261e;
+  --danger-hover: #941d16;
+  --danger-bg: #ffece6;
+  --danger-border: #f2c4b7;
+  --danger-text: #9c2b22;
+
+  --purple: #6b46a8;
+  --purple-bg: #f2ecfa;
+  --purple-border: #dcccf2;
+  --purple-text: #55358a;
 
   /* Typography */
   --font-main: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, Menlo, Monaco, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
 
   /* Radii */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-2xl: 24px;
   --radius-full: 9999px;
 
-  /* Shadows */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.07), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.03);
-  --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.09), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 16px -2px rgba(15, 23, 42, 0.05);
-  --shadow-card-hover: 0 4px 8px -1px rgba(15, 23, 42, 0.07), 0 12px 24px -4px rgba(15, 23, 42, 0.08);
-  --shadow-glow: 0 0 20px rgba(245, 158, 11, 0.35);
+  /* Warm Shadows & Specular Highlights */
+  --shadow-xs: 0 1px 2px rgba(63, 47, 31, 0.04);
+  --shadow-sm: 0 2px 6px rgba(63, 47, 31, 0.04), 0 8px 20px rgba(63, 47, 31, 0.04);
+  --shadow-md: 0 4px 10px rgba(63, 47, 31, 0.05), 0 14px 32px rgba(63, 47, 31, 0.07);
+  --shadow-lg: 0 8px 18px rgba(63, 47, 31, 0.07), 0 22px 48px rgba(63, 47, 31, 0.11);
+  --shadow-xl: 0 16px 36px rgba(63, 47, 31, 0.14), 0 28px 64px rgba(63, 47, 31, 0.12);
+  --shadow-card: 0 2px 6px rgba(63, 47, 31, 0.045), 0 14px 34px -6px rgba(63, 47, 31, 0.095), 0 24px 48px -14px rgba(184, 132, 36, 0.09);
+  --shadow-card-hover: 0 10px 20px rgba(63, 47, 31, 0.075), 0 28px 56px -10px rgba(63, 47, 31, 0.15), 0 12px 30px -8px rgba(244, 213, 141, 0.32);
+  --shadow-glow: 0 6px 20px rgba(244, 213, 141, 0.45);
 
   /* Animation Timing */
-  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-base: 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-smooth: 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-base: 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-smooth: 340ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .app-container {

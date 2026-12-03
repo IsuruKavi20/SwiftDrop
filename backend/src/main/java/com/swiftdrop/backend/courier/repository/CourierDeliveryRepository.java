@@ -59,7 +59,7 @@ public interface CourierDeliveryRepository extends JpaRepository<Delivery, Long>
                               where a.delivery = d and a.addressType = com.swiftdrop.backend.customer.entity.AddressType.DESTINATION
                                 and (lower(a.contactName) like :pattern escape '\\'
                                      or lower(a.city) like :pattern escape '\\')))
-            order by d.createdAt desc
+            order by d.updatedAt desc, d.createdAt desc
             """)
     Page<Delivery> searchByCourier(@Param("courierId") UUID courierId,
                                    @Param("status") DeliveryStatus status,

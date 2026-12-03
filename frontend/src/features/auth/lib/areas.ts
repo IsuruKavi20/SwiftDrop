@@ -1,8 +1,8 @@
 import { routes } from '../../../app/router';
 import { dispatcherPath } from '../../dispatcher/dispatcherRoutes';
-import { getAccessToken, readClaims } from './session';
+import { getAccessToken, hasCourierAccess, readClaims } from './session';
 
-export type AreaId = 'admin' | 'merchant' | 'customer';
+export type AreaId = 'admin' | 'merchant' | 'courier' | 'customer';
 
 export interface Area {
   id: AreaId;
@@ -16,7 +16,7 @@ export interface Area {
  * but a merchant account is a business, so it gets the merchant portal and never the customer screens.
  * Order = the main area first (where login lands). Display only: the backend checks every request.
  */
-export function areasFor(entitlements: readonly string[]): Area[] {
+export function areasFor(entitlements: readonly string[], roles: readonly string[] = []): Area[] {
   const areas: Area[] = [];
   const isMerchant = entitlements.includes('merchant:api-access');
   if (entitlements.includes('user:read')) {
@@ -24,6 +24,9 @@ export function areasFor(entitlements: readonly string[]): Area[] {
   }
   if (isMerchant) {
     areas.push({ id: 'merchant', label: 'Merchant portal', description: 'Your business orders and settings', path: routes.merchantDashboard });
+  }
+  if (hasCourierAccess(entitlements, roles)) {
+    areas.push({ id: 'courier', label: 'Courier portal', description: 'Your assigned deliveries and route', path: routes.courierDashboard });
   }
   if (entitlements.includes('parcel:read-own') && !isMerchant) {
     areas.push({ id: 'customer', label: 'My parcels', description: 'Send and track your own parcels', path: routes.customerDashboard });
@@ -36,7 +39,8 @@ export function currentAreas(): Area[] {
   const token = getAccessToken();
   if (!token) return [];
   try {
-    return areasFor(readClaims(token).entitlements ?? []);
+    const claims = readClaims(token);
+    return areasFor(claims.entitlements ?? [], claims.roles ?? []);
   } catch {
     return [];
   }

@@ -216,6 +216,8 @@ public class CourierService {
     public CourierDashboardResponse getDashboardStats(UUID courierId) {
         userDirectory.require(courierId);
 
+        long pending = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.PENDING);
+        long confirmed = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.CONFIRMED);
         long pickedUp = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.PICKED_UP);
         long inTransit = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.IN_TRANSIT);
         long outForDelivery = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.OUT_FOR_DELIVERY);
@@ -224,22 +226,25 @@ public class CourierService {
         long delivered = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.DELIVERED);
         long failed = courierDeliveries.countByCourierIdAndStatus(courierId, DeliveryStatus.FAILED);
 
-        // All deliveries assigned to courier created or active today
+        // All deliveries assigned to courier created or updated/assigned today
         List<Delivery> allAssigned = courierDeliveries.findByCourierIdOrderByCreatedAtDesc(courierId, Pageable.unpaged()).getContent();
         LocalDate today = LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
         long assignedToday = allAssigned.stream()
-                .filter(d -> d.getCreatedAt() != null &&
-                        d.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().equals(today))
+                .filter(d -> (d.getCreatedAt() != null && d.getCreatedAt().atZone(zone).toLocalDate().equals(today))
+                        || (d.getUpdatedAt() != null && d.getUpdatedAt().atZone(zone).toLocalDate().equals(today)))
                 .count();
 
-        // If no deliveries created today, fall back to total assigned workload for completion context
-        long totalReference = assignedToday > 0 ? assignedToday : (inProgress + delivered + failed);
-        int completionPercentage = totalReference > 0
-                ? (int) Math.round(((double) delivered / totalReference) * 100)
+        // Include PENDING and CONFIRMED assignments in total workload so newly assigned routes are reflected
+        long totalWorkload = pending + confirmed + inProgress + delivered + failed;
+        long assignedMetric = assignedToday > 0 ? assignedToday : totalWorkload;
+        long completionDenominator = Math.max(assignedMetric, totalWorkload);
+        int completionPercentage = completionDenominator > 0
+                ? (int) Math.min(100, Math.round(((double) delivered / completionDenominator) * 100))
                 : 0;
 
         return new CourierDashboardResponse(
-                assignedToday > 0 ? assignedToday : totalReference,
+                assignedMetric,
                 inProgress,
                 delivered,
                 failed,

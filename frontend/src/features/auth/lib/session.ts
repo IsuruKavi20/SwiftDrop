@@ -44,6 +44,22 @@ export function clearTokens(): void {
 
 /** Reads the token's claims for display only. Trust decisions are made by the servers, never by this code. */
 export function readClaims(token: string): AccessClaims {
-  const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(atob(payload)) as AccessClaims;
+  const base64Url = token.split('.')[1] ?? '';
+  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const json = new TextDecoder().decode(bytes);
+  return JSON.parse(json) as AccessClaims;
+}
+
+/** True when the token claims carry courier role or courier delivery entitlements (display/routing only). */
+export function hasCourierAccess(
+  entitlements: readonly string[] = [],
+  roles: readonly string[] = [],
+): boolean {
+  if (entitlements.includes('delivery:read-own') || entitlements.includes('delivery:update-status')) {
+    return true;
+  }
+  return roles.some((role) => role.trim().toUpperCase().replace(/^ROLE_/, '') === 'COURIER');
 }

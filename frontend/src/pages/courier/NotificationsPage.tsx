@@ -13,7 +13,7 @@ export const NotificationsPage: React.FC = () => {
       message: 'Dispatcher assigned parcel SD-1048-7296 to your route in Kurunegala North zone.',
       time: '1 hour ago',
       type: 'INFO',
-      icon: <PackageIcon size={18} color="#181B20" />,
+      icon: <PackageIcon size={18} color="var(--text-primary)" />,
     },
     {
       id: '2',
@@ -21,7 +21,7 @@ export const NotificationsPage: React.FC = () => {
       message: 'Parcel SD-1048-7291 has requested expedited morning delivery. Please prioritize on route.',
       time: '2 hours ago',
       type: 'ALERT',
-      icon: <AlertCircleIcon size={18} color="#92400E" />,
+      icon: <AlertCircleIcon size={18} color="var(--warning-text)" />,
     },
     {
       id: '3',
@@ -29,7 +29,7 @@ export const NotificationsPage: React.FC = () => {
       message: 'Good morning Sachin! 12 deliveries have been assigned to your shift for today.',
       time: 'Today, 07:15 AM',
       type: 'INFO',
-      icon: <TruckIcon size={18} color="#181B20" />,
+      icon: <TruckIcon size={18} color="var(--text-primary)" />,
     },
   ];
 
@@ -48,7 +48,7 @@ export const NotificationsPage: React.FC = () => {
           </div>
           {isMockMode ? (
             <span className="mock-preview-tag">
-              <SparklesIcon size={13} color="#92400E" />
+              <SparklesIcon size={13} color="var(--warning-text)" />
               Development Mock Preview
             </span>
           ) : (
