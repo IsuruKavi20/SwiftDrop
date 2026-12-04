@@ -1,23 +1,40 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BellIcon } from '../common/Icons';
+import { getAccessToken, readClaims } from '../../features/auth/lib/session';
 
 interface TopHeaderProps {
   title?: string;
   subtitle?: string;
   courierName?: string;
   courierZone?: string;
+  avatarUrl?: string;
+}
+
+function getFallbackCourierName(): string {
+  try {
+    const token = getAccessToken();
+    if (!token) return 'Courier Personnel';
+    const claims = readClaims(token);
+    return claims.name?.trim() || 'Courier Personnel';
+  } catch {
+    return 'Courier Personnel';
+  }
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   title = 'Courier Dashboard',
   subtitle = 'Manage assigned parcels and update delivery progress.',
-  courierName = 'Courier Personnel',
-  courierZone = 'Assigned Fleet Zone',
+  courierName,
+  courierZone = 'Fleet Operations',
+  avatarUrl,
 }) => {
   const navigate = useNavigate();
 
-  const initials = courierName
+  const resolvedName = courierName?.trim() || getFallbackCourierName();
+  const resolvedZone = courierZone?.trim() || 'Fleet Operations';
+
+  const initials = resolvedName
     .split(' ')
     .filter(Boolean)
     .map((n) => n[0])
@@ -61,13 +78,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && navigate('/courier/profile')}
         >
           <div className="avatar">
-            {initials}
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={resolvedName} className="avatar-img" />
+            ) : (
+              initials
+            )}
           </div>
           <div className="profile-info">
             <span className="profile-name">
-              {courierName}
+              {resolvedName}
             </span>
-            <span className="profile-role">{courierZone}</span>
+            <span className="profile-role">{resolvedZone}</span>
           </div>
         </div>
       </div>
