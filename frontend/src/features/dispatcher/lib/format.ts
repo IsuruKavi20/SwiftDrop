@@ -1,4 +1,4 @@
-import type { AdminRole, CourierApplicationStatus, MerchantApplicationStatus } from '../api/adminTypes';
+import type { AdminRole, CourierApplicationStatus, MerchantApplicationStatus, MerchantRejectReason } from '../api/adminTypes';
 import type { CourierAvailability, DeliverySource, DeliveryStatus, DispatchDelivery, DispatchParcel } from '../api/dispatcherTypes';
 
 export const statusLabels: Record<DeliveryStatus, string> = {
@@ -81,6 +81,18 @@ export const merchantStatusLabels: Record<MerchantApplicationStatus, string> = {
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
 };
+
+export const merchantRejectReasonLabels: Record<MerchantRejectReason, string> = {
+  INCOMPLETE_INFORMATION: 'Incomplete information',
+  UNVERIFIABLE_BUSINESS: 'Business could not be verified',
+  NOT_ELIGIBLE: 'Not eligible',
+  OTHER: 'Other',
+};
+
+/** A rejection reason as people read it: the label for a known code, otherwise the text as stored. */
+export function merchantReasonLabel(reason: string): string {
+  return (merchantRejectReasonLabels as Record<string, string>)[reason] ?? reason;
+}
 
 export const courierApplicationStatusLabels: Record<CourierApplicationStatus, string> = {
   PENDING: 'Pending',

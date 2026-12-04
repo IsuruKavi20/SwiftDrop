@@ -21,6 +21,18 @@ export interface MerchantApplicationResponse {
   decidedAt?: string;
 }
 
+/** Auth stores a rejection as a code (INCOMPLETE_INFORMATION, …): the sentence the applicant reads for it. */
+const REJECTION_REASONS: Record<string, string> = {
+  INCOMPLETE_INFORMATION: 'Some required information was missing or incomplete.',
+  UNVERIFIABLE_BUSINESS: 'We could not verify your business details.',
+  NOT_ELIGIBLE: 'Your business is not eligible for a merchant account.',
+  OTHER: 'Your application did not meet our requirements.',
+};
+
+export function rejectionReasonText(reason: string): string {
+  return REJECTION_REASONS[reason] ?? reason;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
