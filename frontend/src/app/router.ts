@@ -9,6 +9,8 @@ export const routes = {
   signup: '/signup',
   googleCallback: '/auth/callback',
   verifyEmail: '/verify-email',
+  forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   account: '/account',
   customerDashboard: '/customer/dashboard',
   customerNotifications: '/customer/notifications',
@@ -22,6 +24,8 @@ export const routes = {
   customerSupport: '/customer/support',
   publicTrack: '/track',
   merchantApply: '/merchant/apply',
+  courier: '/courier',
+  courierDashboard: '/courier/dashboard',
 } as const;
 
 export function navigate(path: string, { replace = false } = {}): void {

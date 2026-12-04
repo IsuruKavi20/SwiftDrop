@@ -3,9 +3,9 @@ import lockIcon from '../../../assets/auth/icon-lock.svg';
 import mailIcon from '../../../assets/auth/icon-mail.svg';
 import { navigate, routes } from '../../../app/router';
 import { AuthError, logIn, startGoogleLogin } from '../api/authApi';
-import { landingPage, rememberNextFromUrl, withNext } from '../lib/landing';
+import { forgetNext, landingPage, rememberNextFromUrl, withNext } from '../lib/landing';
 import { AuthLayout } from '../components/AuthLayout';
-import { Alert, Divider, GoogleButton, PrimaryButton, TextField } from '../components/FormControls';
+import { Alert, Divider, EntryPoints, GoogleButton, PrimaryButton, TextField } from '../components/FormControls';
 import styles from '../components/FormControls.module.css';
 
 /** Figma "SwiftDrop desktop login" / "mobile login". */
@@ -46,30 +46,20 @@ export function LoginPage() {
           placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         <TextField id="password" label="Password" icon={lockIcon} type="password" autoComplete="current-password"
           required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <p className={styles.forgot} title="Password reset is coming soon">Forgot password? (coming soon)</p>
+        <p className={styles.forgot}><a href={routes.forgotPassword} onClick={(e) => { e.preventDefault(); navigate(routes.forgotPassword); }}>Forgot password?</a></p>
         <PrimaryButton type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</PrimaryButton>
       </form>
 
       <Divider>or continue with</Divider>
       <GoogleButton onClick={() => void startGoogleLogin()} />
 
-      <p className={styles.footer}>
-        New here?{' '}
-        <button type="button" className={styles.link} onClick={() => navigate(routes.signup)}>Create an account</button>
-      </p>
-      <p className={styles.footer}>
-        Are you a business?{' '}
-        <button type="button" className={styles.link}
-          onClick={() => navigate(withNext(routes.signup, routes.merchantApply))}>
-          Sell with SwiftDrop
-        </button>
-      </p>
-      <p className={styles.footer}>
-        Just tracking a parcel?{' '}
-        <button type="button" className={styles.link} onClick={() => navigate(routes.publicTrack)}>
-          Track without logging in
-        </button>
-      </p>
+      <EntryPoints items={[
+        { icon: 'user', title: 'Create an account', text: 'New here?', onClick: () => { forgetNext(); navigate(routes.signup); } },
+        { icon: 'store', title: 'Sell with SwiftDrop', text: 'Are you a business?',
+          onClick: () => navigate(withNext(routes.signup, routes.merchantApply)) },
+        { icon: 'search', title: 'Track without logging in', text: 'Just tracking a parcel?',
+          onClick: () => navigate(routes.publicTrack) },
+      ]} />
     </AuthLayout>
   );
 }
