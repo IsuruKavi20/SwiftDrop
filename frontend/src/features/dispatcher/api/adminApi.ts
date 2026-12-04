@@ -18,6 +18,7 @@ import type {
   DeliveryZoneInput,
   MerchantApplication,
   MerchantApplicationStatus,
+  MerchantRejectReason,
   PricingRates,
   PublishedPricing,
 } from './adminTypes';
@@ -379,14 +380,16 @@ export async function listMerchantApplications(status?: MerchantApplicationStatu
   return rows.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
 }
 
-/** POST /admin/merchants/{merchantId}/decision { decision, reason }. Approval gives the MERCHANT role. */
-export async function decideMerchant(merchantId: string, decision: 'APPROVE' | 'REJECT', reason = ''): Promise<void> {
+/**
+ * POST /admin/merchants/{merchantId}/decision { decision, reason }. Approval gives the MERCHANT role. A rejection's
+ * reason must be one of MERCHANT_REJECT_REASONS: auth refuses free text with 400 MALFORMED_REQUEST.
+ */
+export async function decideMerchant(merchantId: string, decision: 'APPROVE' | 'REJECT', reason?: MerchantRejectReason): Promise<void> {
   if (usingSampleData()) return sample.decideMerchant(merchantId, decision, reason);
-  const trimmed = checkReason(reason, false);
-  if (decision === 'REJECT' && !trimmed) throw new DispatchError('Tell the applicant why it was rejected.');
+  if (decision === 'REJECT' && !reason) throw new DispatchError('Choose why the application is rejected.');
   await authAdmin<void>(`/merchants/${encodeURIComponent(merchantId)}/decision`, {
     method: 'POST',
-    body: JSON.stringify(trimmed ? { decision, reason: trimmed } : { decision }),
+    body: JSON.stringify(decision === 'REJECT' ? { decision, reason } : { decision }),
   });
   changed();
 }

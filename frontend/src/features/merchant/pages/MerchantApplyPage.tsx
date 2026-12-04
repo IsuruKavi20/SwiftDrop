@@ -8,6 +8,7 @@ import { AuthLayout } from '../../auth/components/AuthLayout';
 import { Alert, PrimaryButton, TextField } from '../../auth/components/FormControls';
 import {
   getMerchantApplication,
+  rejectionReasonText,
   submitMerchantApplication,
   type MerchantApplicationResponse,
 } from '../api/merchantApplicationApi';
@@ -136,7 +137,7 @@ export function MerchantApplyPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <Alert kind="error">
               {application.rejectionReason
-                ? `Reason: ${application.rejectionReason}`
+                ? `Reason: ${rejectionReasonText(application.rejectionReason)}`
                 : 'Your merchant application could not be approved at this time.'}
             </Alert>
             <p>You can apply again after 7 days or contact SwiftDrop support for assistance.</p>

@@ -24,6 +24,10 @@ export interface AdminUser {
 
 export type MerchantApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 
+/** The only reasons the auth service accepts when rejecting a merchant application (any other value: 400). */
+export const MERCHANT_REJECT_REASONS = ['INCOMPLETE_INFORMATION', 'UNVERIFIABLE_BUSINESS', 'NOT_ELIGIBLE', 'OTHER'] as const;
+export type MerchantRejectReason = (typeof MERCHANT_REJECT_REASONS)[number];
+
 export type CourierApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
 /** A courier role application (POST /api/v1/me/role-applications, GET /api/v1/admin/role-applications?role=COURIER). */

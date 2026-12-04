@@ -16,6 +16,7 @@ import type {
   MerchantApplication,
   MerchantApplicationStatus,
   PricingRates,
+  MerchantRejectReason,
   PublishedPricing,
   Quote,
   QuoteRequest,
@@ -177,16 +178,14 @@ export function listMerchantApplications(status?: MerchantApplicationStatus): Pr
 }
 
 /** POST /api/v1/admin/merchants/{merchantId}/decision { decision, reason }. Approval gives the MERCHANT role. */
-export function decideMerchant(merchantId: string, decision: 'APPROVE' | 'REJECT', reason = ''): Promise<void> {
+export function decideMerchant(merchantId: string, decision: 'APPROVE' | 'REJECT', reason?: MerchantRejectReason): Promise<void> {
   const application = merchantApplications.find((m) => m.merchantId === merchantId);
-  const trimmed = reason.trim();
   if (!application) return fail('This application no longer exists.');
   if (application.status !== 'PENDING') return fail('This application has already been decided.');
-  if (decision === 'REJECT' && !trimmed) return fail('Tell the applicant why it was rejected.');
-  if (trimmed.length > 500) return fail('Keep the reason under 500 characters.');
+  if (decision === 'REJECT' && !reason) return fail('Choose why the application is rejected.');
   application.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
   application.decidedAt = new Date().toISOString();
-  application.reason = trimmed || null;
+  application.reason = decision === 'REJECT' ? reason ?? null : null;
   const owner = users.find((u) => u.email === application.applicantEmail);
   if (owner && decision === 'APPROVE' && !owner.roles.includes('MERCHANT')) owner.roles.push('MERCHANT');
   changed();
