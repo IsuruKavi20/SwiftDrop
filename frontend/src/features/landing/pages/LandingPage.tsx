@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import logoIcon from '../../../assets/brand/logo-mark.svg';
 import { navigate, routes } from '../../../app/router';
 import { forgetNext, landingPage, withNext } from '../../auth/lib/landing';
-import { getAccessToken } from '../../auth/lib/session';
+import { refresh } from '../../auth/api/authApi';
+import { getAccessToken, getRefreshToken, readClaims } from '../../auth/lib/session';
 import { Icon, type IconName } from '../../../shared/ui/Icon';
 import styles from './LandingPage.module.css';
 
@@ -28,13 +29,33 @@ const PREVIEW = [
   { label: 'Delivered', time: '—' },
 ];
 
+interface Account { name: string; email: string | null; initial: string }
+
+/** The signed-in account from the in-memory token (display only), or null when signed out. */
+function readAccount(): Account | null {
+  const token = getAccessToken();
+  if (!token) return null;
+  const claims = readClaims(token);
+  const name = claims.name?.trim() || claims.email || 'My account';
+  return { name, email: claims.email ?? null, initial: name.charAt(0).toUpperCase() };
+}
+
 /**
  * The home page (/). Anyone can track a parcel here without an account; sending, selling and managing need a login.
  * Logged-in people see "My dashboard" instead of Log in / Sign up.
  */
 export function LandingPage() {
   const [number, setNumber] = useState('');
-  const loggedIn = getAccessToken() !== null;
+  const [account, setAccount] = useState<Account | null>(() => readAccount());
+  const loggedIn = account !== null;
+
+  // The access token lives only in memory: after a reload, restore the session from the refresh token
+  useEffect(() => {
+    if (account || !getRefreshToken()) return;
+    let active = true;
+    void refresh().then((ok) => { if (active && ok) setAccount(readAccount()); });
+    return () => { active = false; };
+  }, [account]);
 
   function track(event: FormEvent) {
     event.preventDefault();
@@ -61,10 +82,20 @@ export function LandingPage() {
               <a className={styles.navLink} href="#how-it-works"><Icon name="truck" size={15} />How it works</a>
               <a className={styles.navLink} href="#business"><Icon name="store" size={15} />For business</a>
             </span>
-            {loggedIn ? (
-              <button type="button" className={styles.primaryButton} onClick={() => navigate(landingPage())}>
-                My dashboard
-              </button>
+            {account ? (
+              <>
+                <button type="button" className={styles.account} onClick={() => navigate(landingPage())}
+                  title={account.email ?? undefined}>
+                  <span className={styles.avatar} aria-hidden="true">{account.initial}</span>
+                  <span className={styles.accountText}>
+                    <strong>{account.name}</strong>
+                    <small>My account</small>
+                  </span>
+                </button>
+                <button type="button" className={styles.primaryButton} onClick={() => navigate(landingPage())}>
+                  My dashboard
+                </button>
+              </>
             ) : (
               <>
                 <button type="button" className={styles.textButton} onClick={() => { forgetNext(); navigate(routes.login); }}>Log in</button>

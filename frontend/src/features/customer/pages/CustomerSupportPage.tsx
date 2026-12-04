@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import {
   addSupportReply, createSupportTicket, getSupportTicket, listSupportTickets,
   type CreateSupportTicket, type SupportCategory, type SupportTicket,
@@ -21,8 +21,8 @@ function errorMessage(error: unknown): string {
 // Short answers to the most common questions (text only; how the app works today)
 const FAQS: { icon: IconName; q: string; a: string }[] = [
   { icon: 'pin', q: 'Where is my parcel?', a: 'Open Track parcel and enter the tracking number (it starts with SD-). The receiver can also use the link in their SMS without an account. The page updates by itself.' },
-  { icon: 'package', q: 'Can I cancel a booking?', a: 'Yes, before a courier picks it up. Open My deliveries, choose the booking and press Cancel this booking.' },
-  { icon: 'zap', q: 'How is the price worked out?', a: 'A base fee for the route (same district or another district), plus extra weight above 1 kg, plus Express or Same day if you choose them. You always see the total before you confirm.' },
+  { icon: 'package', q: 'Can I cancel a booking?', a: 'Yes, while the booking is pending or confirmed and no courier has been assigned. Open My deliveries, choose the booking and select Cancel this booking.' },
+  { icon: 'zap', q: 'How is the price worked out?', a: 'SwiftDrop uses the published pricing rules, road distance from Google Maps when available, parcel weight and the chosen service. If a road route cannot be found, it uses district-based fallback rates. You see the estimate before confirmation.' },
   { icon: 'mail', q: 'Where do I get my receipt?', a: 'After the parcel is delivered, open it in My deliveries and press Download PDF receipt.' },
 ];
 
@@ -55,7 +55,7 @@ export function CustomerSupportPage() {
     finally { setBusy(false); }
   }
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault(); setBusy(true); setError(''); setSuccess('');
     try {
       const created = await createSupportTicket(form);
@@ -67,7 +67,7 @@ export function CustomerSupportPage() {
     finally { setBusy(false); }
   }
 
-  async function submitReply(e: FormEvent) {
+  async function submitReply(e: SubmitEvent) {
     e.preventDefault();
     if (!selected) return;
     setBusy(true); setError(''); setSuccess('');
