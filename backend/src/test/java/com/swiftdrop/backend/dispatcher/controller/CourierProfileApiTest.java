@@ -158,6 +158,26 @@ class CourierProfileApiTest {
     }
 
     @Test
+    void provisionsNewlyApprovedCourierEvenBeforeFirstBackendLogin() throws Exception {
+        UUID freshUserId = UUID.randomUUID();
+        mockMvc.perform(post("/api/dispatcher/couriers/from-approval").with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + freshUserId + "\",\"applicantName\":\"Danushka sampath\","
+                                + "\"phoneNumber\":\"+94764533012\",\"vehicleType\":\"Three-Wheeler\","
+                                + "\"vehicleNumber\":\"YL-7147\",\"availability\":\"AVAILABLE\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Danushka sampath"))
+                .andExpect(jsonPath("$.userId").value(freshUserId.toString()))
+                .andExpect(jsonPath("$.phoneNumber").value("+94764533012"))
+                .andExpect(jsonPath("$.vehicleType").value("Three-Wheeler"))
+                .andExpect(jsonPath("$.vehicleNumber").value("YL-7147"))
+                .andExpect(jsonPath("$.availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.courierRole").value(true));
+
+        assertThat(couriers.findByUserId(freshUserId)).isPresent();
+    }
+
+    @Test
     void editsPhoneVehicleAndAvailability() throws Exception {
         mockMvc.perform(put("/api/dispatcher/couriers/" + kasun.getId()).with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phoneNumber\":\"0779998888\",\"vehicleType\":\"Van\",\"vehicleNumber\":\"WP KA-1234\","

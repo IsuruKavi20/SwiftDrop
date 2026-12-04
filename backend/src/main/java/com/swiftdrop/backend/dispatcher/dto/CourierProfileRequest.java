@@ -23,4 +23,12 @@ public record CourierProfileRequest(
         @Size(max = 30, message = "Vehicle number is at most 30 characters")
         String vehicleNumber,
         @NotNull(message = "Choose an availability")
-        CourierAvailability availability) { }
+        CourierAvailability availability,
+        @Size(max = 150, message = "Name is at most 150 characters")
+        String applicantName) {
+
+    public CourierProfileRequest(UUID userId, String phoneNumber, String vehicleType, String vehicleNumber,
+                                 CourierAvailability availability) {
+        this(userId, phoneNumber, vehicleType, vehicleNumber, availability, null);
+    }
+}

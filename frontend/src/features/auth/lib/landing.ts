@@ -10,7 +10,7 @@ const NEXT_LIFETIME_MS = 24 * 60 * 60 * 1000;
  * Pages a login may continue to ("?next=..."). Exact matches only: an address from the URL is never followed
  * otherwise, so nobody can send users to another site after logging in (open redirect).
  */
-const ALLOWED_NEXT: readonly string[] = [routes.merchantApply];
+const ALLOWED_NEXT: readonly string[] = [routes.merchantApply, routes.courierApply];
 
 interface RememberedNext {
   page: string;
@@ -86,10 +86,21 @@ export function landingPage(): string {
   const permissions = claims.entitlements ?? [];
   const roles = claims.roles ?? [];
 
-  // The merchant application is only for plain customers: admins and existing merchants ignore an old
-  // "Sell with SwiftDrop" click (e.g. from testing) and go to their own area below
-  const canApply = !permissions.includes('user:read') && !permissions.includes('merchant:api-access');
-  if (next && (next !== routes.merchantApply || canApply)) return next;
+  // The merchant / courier applications are for customers applying for a new role: admins and users who already hold
+  // that role (or merchants, which stay in the merchant portal) ignore an old click and go to their own area below.
+  const canApplyMerchant = !permissions.includes('user:read') && !permissions.includes('merchant:api-access');
+  const canApplyCourier =
+    !permissions.includes('user:read') &&
+    !permissions.includes('merchant:api-access') &&
+    !hasCourierAccess(permissions, roles);
+  if (
+    next &&
+    ((next === routes.merchantApply && canApplyMerchant) ||
+      (next === routes.courierApply && canApplyCourier) ||
+      (next !== routes.merchantApply && next !== routes.courierApply))
+  ) {
+    return next;
+  }
 
   // Admins first: their token can also carry customer permissions, and "user:read" is what the admin area checks.
   if (permissions.includes('user:read')) {

@@ -11,8 +11,10 @@ import styles from '../components/FormControls.module.css';
 /** Figma "SwiftDrop desktop login" / "mobile login". */
 export function LoginPage() {
   const [email, setEmail] = useState('');
-  // "?next=" (e.g. from "Sell with SwiftDrop") is remembered for after the login, also across Google login
-  useEffect(rememberNextFromUrl, []);
+  const nextParam = new URLSearchParams(window.location.search).get('next');
+  const isCourierNext = nextParam === routes.courierApply;
+  // "?next=" (e.g. from "Sell with SwiftDrop" or "Register as a courier") is remembered for after login, also across Google login
+  useEffect(rememberNextFromUrl, [nextParam]);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,9 +38,13 @@ export function LoginPage() {
     <AuthLayout
       headline="Welcome back."
       tagline="Your parcels are waiting for you. Log in to track, manage and deliver."
-      eyebrow="LOG IN"
-      title="Log in to your account"
-      subtitle="Enter your details to continue."
+      eyebrow={isCourierNext ? 'COURIER REGISTRATION' : 'LOG IN'}
+      title={isCourierNext ? 'Log in to apply as a courier' : 'Log in to your account'}
+      subtitle={
+        isCourierNext
+          ? 'Sign in with your SwiftDrop account to continue to the courier application.'
+          : 'Enter your details to continue.'
+      }
     >
       <form className={styles.form} onSubmit={onSubmit} noValidate>
         {error && <Alert kind="error">{error}</Alert>}
@@ -55,6 +61,8 @@ export function LoginPage() {
 
       <EntryPoints items={[
         { icon: 'user', title: 'Create an account', text: 'New here?', onClick: () => { forgetNext(); navigate(routes.signup); } },
+        { icon: 'truck', title: 'Register as a courier', text: 'Want to deliver?',
+          onClick: () => navigate(withNext(routes.signup, routes.courierApply)) },
         { icon: 'store', title: 'Sell with SwiftDrop', text: 'Are you a business?',
           onClick: () => navigate(withNext(routes.signup, routes.merchantApply)) },
         { icon: 'search', title: 'Track without logging in', text: 'Just tracking a parcel?',

@@ -76,6 +76,31 @@ public class CourierProfileService {
     }
 
     /**
+     * Provisions (or updates) a courier's work profile immediately after an admin approves their COURIER role
+     * application. Uses {@link UserDirectory#ensureApprovedCourier(UUID, String)} so newly registered applicants
+     * appear in the Couriers list right away even before their first login to the Courier Portal.
+     */
+    public CourierWorkloadResponse createFromApproval(CourierProfileRequest request) {
+        if (request.userId() == null) {
+            throw new IllegalArgumentException("Choose a courier account.");
+        }
+        AppUser person = userDirectory.ensureApprovedCourier(request.userId(), request.applicantName());
+        if (!person.hasRole(COURIER)) {
+            throw new ConflictException(AssignmentResponse.nameOf(person)
+                    + " doesn't have the Courier role. Give it in Users and Roles first.");
+        }
+        Courier existing = couriers.findByUserId(request.userId()).orElse(null);
+        if (existing != null) {
+            existing.setPhoneNumber(request.phoneNumber().trim());
+            apply(existing, request);
+            return workloads.one(couriers.saveAndFlush(existing));
+        }
+        Courier courier = new Courier(person, request.phoneNumber().trim());
+        apply(courier, request);
+        return workloads.one(couriers.saveAndFlush(courier));
+    }
+
+    /**
      * Phone, vehicle and availability. The courier row is locked, as assignment does, so an assignment can't slip in
      * while the courier is being taken off duty. Only an active account with the Courier role can be made Available.
      */

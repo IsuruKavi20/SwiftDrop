@@ -100,6 +100,29 @@ test('admins and merchants ignore an old "Sell with SwiftDrop" click', () => {
   assert.equal(landingPage(), routes.merchantDashboard);
 });
 
+test('a customer who clicked "Register as a courier" reaches /courier/apply, while existing couriers/admins/merchants go to their own area', () => {
+  cameFrom('?next=/courier/apply');
+  rememberNextFromUrl();
+  signIn(CUSTOMER);
+  assert.equal(landingPage(), routes.courierApply);
+  assert.equal(landingPage(), routes.customerDashboard);
+
+  cameFrom('?next=/courier/apply');
+  rememberNextFromUrl();
+  signIn(COURIER);
+  assert.equal(landingPage(), routes.courierDashboard);
+
+  cameFrom('?next=/courier/apply');
+  rememberNextFromUrl();
+  signIn(ADMIN);
+  assert.equal(landingPage(), '/admin');
+
+  cameFrom('?next=/courier/apply');
+  rememberNextFromUrl();
+  signIn(MERCHANT);
+  assert.equal(landingPage(), routes.merchantDashboard);
+});
+
 test('only allowed pages are remembered (no open redirect to another site)', () => {
   cameFrom('?next=https://evil.example/login');
   rememberNextFromUrl();

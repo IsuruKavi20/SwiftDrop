@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import {
-  createCourierProfile, findUserByEmail, listCourierAccountsWithoutProfile, listCourierProfiles, updateCourierProfile,
+  createCourierProfile,
+  findUserByEmail,
+  listCourierAccountsWithoutProfile,
+  listCourierApplications,
+  listCourierProfiles,
+  provisionApprovedCourierProfile,
+  updateCourierProfile,
 } from '../api/adminApi';
-import type { AdminUser, CourierProfile, CourierProfileInput } from '../api/adminTypes';
+import type { AdminUser, CourierApplication, CourierProfile, CourierProfileInput } from '../api/adminTypes';
 import type { CourierAvailability } from '../api/dispatcherTypes';
 import { AvailabilityBadge, ToneBadge } from '../components/Badges';
 import { DispatcherIcon } from '../components/DispatcherIcon';
@@ -124,14 +130,45 @@ function CourierDialog({ courier, onClose, onSaved }: { courier?: CourierProfile
   );
 }
 
+async function loadCouriersAndApproved() {
+  const [couriers, approved] = await Promise.all([
+    listCourierProfiles(),
+    listCourierApplications('APPROVED').catch(() => [] as CourierApplication[]),
+  ]);
+  const missingApproved = approved.filter((app) => {
+    const email = app.applicantEmail.trim().toLowerCase();
+    return !couriers.some(
+      (c) => (app.userId && c.userId === app.userId) || (email && c.email.trim().toLowerCase() === email),
+    );
+  });
+  return { couriers, missingApproved };
+}
+
 export function CouriersPage() {
-  const { data, error, loading, reload } = useDispatchData(listCourierProfiles, []);
+  const { data: loaded, error, loading, reload } = useDispatchData(loadCouriersAndApproved, []);
+  const data = loaded?.couriers;
+  const missingApproved = loaded?.missingApproved ?? [];
   const { rows, sort, toggle } = useSort(data, {
     courier: (c) => personName(c.name, c.email).display, account: (c) => c.email, vehicle: (c) => c.vehicleType, availability: (c) => ({ AVAILABLE: 0, BUSY: 1, OFFLINE: 2 })[c.availability], active: (c) => c.activeDeliveries,
   });
   const [editing, setEditing] = useState<CourierProfile | 'new'>();
+  const [provisioningId, setProvisioningId] = useState<string | null>(null);
   const { showToast, toast } = useToast();
   const { mark, flashOf, withFlash } = useFlash();
+
+  async function handleQuickAddApproved(app: CourierApplication) {
+    setProvisioningId(app.applicationId);
+    try {
+      await provisionApprovedCourierProfile(app, undefined, true);
+      const label = app.applicantName || app.applicantEmail || 'The courier';
+      showToast(`${label} was added to the Couriers list and is ready for dispatch.`);
+      if (app.userId) mark(app.userId);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not add courier profile. Try "+ Add courier".');
+    } finally {
+      setProvisioningId(null);
+    }
+  }
 
   return (
     <>
@@ -142,6 +179,30 @@ export function CouriersPage() {
           </button>
         )} />
       {error && <LoadError message={error} onRetry={reload} />}
+
+      {missingApproved.map((app) => (
+        <div key={app.applicationId} className={styles.banner} role="status">
+          <DispatcherIcon name="truck" />
+          <div>
+            <strong>
+              {app.applicantName || app.applicantEmail || 'Approved courier'} was approved and isn&apos;t in the Couriers list yet
+            </strong>
+            <span>
+              {[app.applicantEmail, app.phoneNumber, [app.vehicleType, app.vehicleNumber].filter(Boolean).join(' · ')]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            disabled={provisioningId === app.applicationId}
+            onClick={() => void handleQuickAddApproved(app)}
+          >
+            {provisioningId === app.applicationId ? 'Adding…' : 'Add to Couriers'}
+          </button>
+        </div>
+      ))}
 
       <div className={styles.tableCard} aria-busy={loading}>
         <div className={styles.tableScroll}>
