@@ -24,6 +24,7 @@ export const routes = {
   customerSupport: '/customer/support',
   publicTrack: '/track',
   merchantApply: '/merchant/apply',
+  courierApply: '/courier/apply',
   courier: '/courier',
   courierDashboard: '/courier/dashboard',
 } as const;

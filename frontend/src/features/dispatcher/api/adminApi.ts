@@ -1,11 +1,16 @@
 import { env } from '../../../config/env';
 import { authorizedFetch } from '../../auth/api/authApi';
+import { parseCourierApplicationNote } from '../../courier/api/courierRoleApplications';
 import { DISPATCH_CHANGED_EVENT, DispatchError, usingSampleData } from './dispatchCommon';
 import { dispatcherRequest } from './dispatcherApi';
 import type { CourierWorkload } from './dispatcherTypes';
 import type {
   AdminRole,
   AdminUser,
+  CourierApplication,
+  CourierApplicationStatus,
+  CourierApprovalProfileInput,
+  CourierDecisionResult,
   CourierProfile,
   CourierProfileInput,
   DeliveryReport,
@@ -32,6 +37,7 @@ export { allDistricts, dayKey, districtsByProvince, quote } from './sampleAdminA
 
 const ADMIN_ROLES: readonly AdminRole[] = ['CUSTOMER', 'MERCHANT', 'COURIER', 'ADMIN'];
 const MERCHANT_STATUSES: readonly MerchantApplicationStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'];
+const COURIER_APPLICATION_STATUSES: readonly CourierApplicationStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'];
 const MAX_REASON = 500;
 
 function changed() {
@@ -94,7 +100,7 @@ function text(raw: Json, ...keys: string[]): string | null {
 function listIn(body: unknown): unknown[] | null {
   if (Array.isArray(body)) return body;
   if (!isObject(body)) return null;
-  for (const key of ['content', 'items', 'users', 'merchants', 'results', 'Resources', 'data']) {
+  for (const key of ['content', 'items', 'applications', 'users', 'merchants', 'results', 'Resources', 'data']) {
     if (Array.isArray(body[key])) return body[key] as unknown[];
   }
   return null;
@@ -196,6 +202,52 @@ function merchantOf(raw: unknown, fallback: MerchantApplicationStatus): Merchant
       ?? (applicant ? emailOf(applicant) : '') ?? '',
     submittedAt: text(raw, 'submittedAt', 'submitted_at', 'createdAt', 'created_at', 'appliedAt', 'applied_at') ?? '',
     status,
+    decidedAt: text(raw, 'decidedAt', 'decided_at', 'reviewedAt', 'reviewed_at'),
+    reason: text(raw, 'reason', 'rejectionReason', 'rejection_reason', 'decisionReason', 'decision_reason'),
+  };
+}
+
+function courierApplicationOf(raw: unknown, fallback: CourierApplicationStatus): CourierApplication | null {
+  if (!isObject(raw)) return null;
+  const applicationId = text(raw, 'id', 'applicationId', 'application_id');
+  if (!applicationId) return null;
+  const applicant = [raw.applicant, raw.user].find(isObject);
+  const userId =
+    text(raw, 'userId', 'user_id', 'applicantId', 'applicant_id') ??
+    (applicant ? text(applicant, 'id', 'userId', 'user_id', 'sub') : null) ??
+    '';
+  const role = (text(raw, 'role', 'requestedRole', 'requested_role') ?? 'COURIER')
+    .toUpperCase()
+    .replace(/^ROLE_/, '');
+  if (role !== 'COURIER') return null;
+
+  const statusText = text(raw, 'status', 'state')?.toUpperCase();
+  const status: CourierApplicationStatus = (COURIER_APPLICATION_STATUSES as readonly string[]).includes(statusText ?? '')
+    ? (statusText as CourierApplicationStatus)
+    : fallback;
+  const note = text(raw, 'note', 'applicationNote', 'application_note');
+  const parsed = parseCourierApplicationNote(note);
+
+  return {
+    applicationId,
+    userId,
+    applicantName:
+      text(raw, 'applicantName', 'applicant_name', 'userName', 'user_name', 'name') ??
+      (applicant ? text(applicant, 'name', 'displayName', 'fullName') : null) ??
+      '',
+    applicantEmail:
+      text(raw, 'applicantEmail', 'applicant_email', 'email') ??
+      (applicant ? emailOf(applicant) : '') ??
+      '',
+    role,
+    status,
+    note,
+    phoneNumber: parsed.phoneNumber,
+    vehicleType: parsed.vehicleType,
+    vehicleNumber: parsed.vehicleNumber,
+    preferredZone: parsed.preferredZone ?? '',
+    additionalNote: parsed.additionalNote ?? '',
+    submittedAt: text(raw, 'createdAt', 'created_at', 'submittedAt', 'submitted_at', 'appliedAt', 'applied_at') ?? '',
     decidedAt: text(raw, 'decidedAt', 'decided_at', 'reviewedAt', 'reviewed_at'),
     reason: text(raw, 'reason', 'rejectionReason', 'rejection_reason', 'decisionReason', 'decision_reason'),
   };
@@ -347,6 +399,199 @@ export async function setMerchantSuspended(merchantId: string, suspended: boolea
     body: JSON.stringify({ change: suspended ? 'SUSPEND' : 'REINSTATE' }),
   });
   changed();
+}
+
+/* ---------- Courier role approvals (auth service + existing courier tables) ---------- */
+
+async function courierApplicationsWithStatus(status: CourierApplicationStatus): Promise<CourierApplication[]> {
+  const body = await authAdmin<unknown>(`/role-applications?status=${status}&role=COURIER`);
+  return (listIn(body) ?? [])
+    .map((raw) => courierApplicationOf(raw, status))
+    .filter((item): item is CourierApplication => item !== null);
+}
+
+/** GET /admin/role-applications?role=COURIER (&status=…) for one status or all statuses; newest first. */
+export async function listCourierApplications(status?: CourierApplicationStatus): Promise<CourierApplication[]> {
+  if (usingSampleData()) return sample.listCourierApplications(status);
+  let rows: CourierApplication[];
+  if (status) {
+    rows = await courierApplicationsWithStatus(status);
+  } else {
+    const answers = await Promise.allSettled(COURIER_APPLICATION_STATUSES.map(courierApplicationsWithStatus));
+    const failed = answers.find((a): a is PromiseRejectedResult => a.status === 'rejected');
+    if (failed && answers.every((a) => a.status === 'rejected')) throw failed.reason;
+    const byId = new Map<string, CourierApplication>();
+    answers.forEach((a) => a.status === 'fulfilled' && a.value.forEach((app) => byId.set(app.applicationId, app)));
+    rows = [...byId.values()];
+  }
+
+  // Enrich applicant name/email from auth user directory when the role-applications payload omits them
+  const missingUserIds = [
+    ...new Set(
+      rows
+        .filter((r) => r.userId && (!r.applicantName || !r.applicantEmail))
+        .map((r) => r.userId),
+    ),
+  ];
+  if (missingUserIds.length > 0) {
+    const people = new Map<string, AdminUser>();
+    const results = await Promise.allSettled(missingUserIds.map((id) => getPerson(id)));
+    results.forEach((res, idx) => {
+      if (res.status === 'fulfilled') people.set(missingUserIds[idx], res.value);
+    });
+    rows = rows.map((row) => {
+      const person = people.get(row.userId);
+      if (!person) return row;
+      return {
+        ...row,
+        applicantName: row.applicantName || person.name,
+        applicantEmail: row.applicantEmail || person.email,
+      };
+    });
+  }
+
+  return rows.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+}
+
+/**
+ * Provisions an approved courier's work profile into the existing `courier` and `courier_profile` tables
+ * (no DB schema changes). Used both immediately after approval and by the one-click "Add to Couriers" action
+ * for previously approved couriers who don't have a row in `courier` yet.
+ */
+export async function provisionApprovedCourierProfile(
+  application: CourierApplication,
+  profile?: CourierApprovalProfileInput,
+  throwOnFailure = false,
+): Promise<CourierDecisionResult> {
+  if (usingSampleData()) return sample.provisionApprovedCourierProfile(application, profile);
+
+  let userId = application.userId.trim();
+  let applicantName = application.applicantName.trim();
+  if (!userId && application.applicantEmail) {
+    try {
+      const found = await findUserByEmail(application.applicantEmail);
+      if (found) {
+        userId = found.id;
+        applicantName = applicantName || found.name;
+      }
+    } catch {
+      // ignore lookup failure; handled below
+    }
+  }
+
+  const phone = (profile?.phoneNumber ?? application.phoneNumber).trim();
+  const vehicleType = (profile?.vehicleType ?? application.vehicleType).trim();
+  const vehicleNumber = (profile?.vehicleNumber ?? application.vehicleNumber).trim();
+  const assignedZone = (profile?.assignedZone ?? application.preferredZone).trim();
+
+  if (!userId) {
+    const msg = 'Role approved, but user ID was missing. Add their profile manually on the Couriers page.';
+    if (throwOnFailure) throw new DispatchError(msg);
+    return { provisioned: false, warning: msg };
+  }
+  if (!phone) {
+    const msg = 'Enter a phone number to add this courier to the Couriers list.';
+    if (throwOnFailure) throw new DispatchError(msg);
+    return { provisioned: false, warning: 'Role approved. Add their phone and vehicle on the Couriers page to enable dispatch.' };
+  }
+
+  let provisioned = false;
+  const warnings: string[] = [];
+
+  const approvalPayload = JSON.stringify({
+    userId,
+    applicantName: applicantName || null,
+    phoneNumber: phone,
+    vehicleType: vehicleType || null,
+    vehicleNumber: vehicleNumber || null,
+    availability: 'AVAILABLE',
+  });
+
+  // 1. Provision dispatcher `courier` table (tries /couriers/from-approval first, falls back to /couriers)
+  try {
+    try {
+      await dispatcherRequest('/couriers/from-approval', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: approvalPayload,
+      });
+    } catch {
+      await dispatcherRequest('/couriers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: profileBody(
+          { phoneNumber: phone, vehicleType, vehicleNumber, availability: 'AVAILABLE' },
+          userId,
+        ),
+      });
+    }
+    provisioned = true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.toLowerCase().includes('already has a courier profile')) {
+      provisioned = true;
+    } else {
+      const detail = msg || 'Dispatch courier profile could not be created automatically.';
+      if (throwOnFailure) throw new DispatchError(detail);
+      warnings.push(detail);
+    }
+  }
+
+  // 2. Best-effort provision courier module `courier_profile` table so the Courier Portal profile matches immediately
+  try {
+    const res = await authorizedFetch(
+      `${env.apiUrl}/api/couriers/me/${encodeURIComponent(userId)}/profile`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: phone,
+          vehicleType: vehicleType || 'Motorcycle',
+          assignedZone: assignedZone || 'Unassigned',
+          active: true,
+        }),
+      },
+    );
+    if (!res.ok && provisioned) {
+      // Non-fatal: dispatch `courier` row is already created and visible in the Couriers list
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  changed();
+  return {
+    provisioned,
+    warning: warnings.length > 0 ? warnings[0] : undefined,
+  };
+}
+
+/**
+ * POST /admin/role-applications/{id}/decision { decision, reason }.
+ * On APPROVE, Auth Service grants the COURIER role; we also provision the courier's work profile
+ * into the existing `courier` and `courier_profile` tables (no DB schema changes needed).
+ */
+export async function decideCourierApplication(
+  application: CourierApplication,
+  decision: 'APPROVE' | 'REJECT',
+  reason = '',
+  profile?: CourierApprovalProfileInput,
+): Promise<CourierDecisionResult> {
+  if (usingSampleData()) return sample.decideCourierApplication(application, decision, reason, profile);
+  const trimmed = checkReason(reason, false);
+  if (decision === 'REJECT' && !trimmed) throw new DispatchError('Tell the applicant why it was rejected.');
+
+  await authAdmin<void>(`/role-applications/${encodeURIComponent(application.applicationId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify(trimmed ? { decision, reason: trimmed } : { decision }),
+  });
+
+  if (decision !== 'APPROVE') {
+    changed();
+    return { provisioned: false };
+  }
+
+  return provisionApprovedCourierProfile(application, profile, false);
 }
 
 /* ---------- Courier profiles (backend dispatcher module) ---------- */

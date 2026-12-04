@@ -90,6 +90,47 @@ public class UserDirectory {
         return users.findById(id).filter(AppUser::isActive).orElseThrow(() -> new UnknownUserException(id));
     }
 
+    /**
+     * Ensures an admin-approved courier exists in {@code app_users} with the {@code COURIER} role.
+     * When the Directory API is configured (production), this always reads authoritatively from the auth service
+     * via {@link #requireFresh(UUID)}. When directory sync is disabled (local dev without a service client), it
+     * creates or updates the local copy so an admin can provision a newly approved courier immediately, while still
+     * refusing blocked or deleted accounts.
+     */
+    @Transactional
+    public AppUser ensureApprovedCourier(UUID id, String name) {
+        if (properties.directoryEnabled()) {
+            return requireFresh(id);
+        }
+        Optional<AppUser> local = users.findById(id);
+        if (local.isPresent() && local.get().getStatus() != AppUserStatus.PENDING_SYNC) {
+            AppUser existing = local.get();
+            if (!existing.isActive()) {
+                throw new UnknownUserException(id);
+            }
+            boolean needsRole = !existing.hasRole("COURIER");
+            boolean needsName = existing.getName().isEmpty() && name != null && !name.isBlank();
+            if (needsName) {
+                writer.setName(id, name.trim());
+            }
+            if (needsRole) {
+                java.util.LinkedHashSet<String> updatedRoles = new java.util.LinkedHashSet<>(existing.getRoles());
+                updatedRoles.add("COURIER");
+                writer.replaceRoles(id, updatedRoles);
+            }
+            if (needsName || needsRole) {
+                entityManager.detach(existing);
+                return users.findById(id).filter(AppUser::isActive).orElseThrow(() -> new UnknownUserException(id));
+            }
+            return existing;
+        }
+        String cleanName = (name == null || name.isBlank()) ? null : name.trim();
+        writer.save(new DirectoryPerson(id, cleanName, null, AppUserStatus.ACTIVE, true,
+                List.of("COURIER", "CUSTOMER"), null, null));
+        local.ifPresent(entityManager::detach);
+        return users.findById(id).filter(AppUser::isActive).orElseThrow(() -> new UnknownUserException(id));
+    }
+
     /** The person if they exist and may be used (not blocked or deleted); otherwise UnknownUserException. */
     @Transactional
     public AppUser require(UUID id) {
@@ -106,19 +147,34 @@ public class UserDirectory {
         UUID id = UUID.fromString(token.getSubject());
         Optional<AppUser> local = users.findById(id);
         String tokenName = token.getClaimAsString("name");
+        List<String> tokenRoles = token.getClaimAsStringList("roles");
         if (local.isPresent() && local.get().getStatus() != AppUserStatus.PENDING_SYNC) {
+            AppUser existing = local.get();
+            boolean changed = false;
             // Copied from a token that had no name (e.g. right after sign-up): fill it in once a token carries one
-            if (local.get().getName().isEmpty() && tokenName != null && !tokenName.isBlank()
-                    && local.get().getStatus() != AppUserStatus.DELETED) {
+            if (existing.getName().isEmpty() && tokenName != null && !tokenName.isBlank()
+                    && existing.getStatus() != AppUserStatus.DELETED) {
                 writer.setName(id, tokenName.trim());
-                entityManager.detach(local.get());
+                changed = true;
+            }
+            // When directory sync is disabled, keep local roles aligned with the verified JWT so newly granted roles
+            // (e.g. COURIER after admin approval) take effect immediately without waiting for an external sync.
+            if (!properties.directoryEnabled() && existing.isActive() && tokenRoles != null && !tokenRoles.isEmpty()) {
+                java.util.Set<String> currentRoles = existing.getRoles();
+                java.util.LinkedHashSet<String> freshRoles = new java.util.LinkedHashSet<>(tokenRoles);
+                if (!currentRoles.equals(freshRoles)) {
+                    writer.replaceRoles(id, freshRoles);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                entityManager.detach(existing);
                 return users.findById(id).orElseThrow();
             }
-            return local.get();
+            return existing;
         }
-        List<String> roles = token.getClaimAsStringList("roles");
         writer.save(new DirectoryPerson(id, tokenName, null, AppUserStatus.ACTIVE, true,
-                roles, null, null));
+                tokenRoles, null, null));
         local.ifPresent(entityManager::detach);
         return users.findById(id).orElseThrow();
     }

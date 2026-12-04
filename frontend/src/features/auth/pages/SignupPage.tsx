@@ -15,8 +15,12 @@ const MIN_PASSWORD_LENGTH = 15;
 /** Figma "SwiftDrop desktop signup" / "mobile signup". */
 export function SignupPage() {
   const [fullName, setFullName] = useState('');
-  // "?next=" (e.g. from "Sell with SwiftDrop") is remembered for after the login, also across Google login
-  useEffect(rememberNextFromUrl, []);
+  const nextParam = new URLSearchParams(window.location.search).get('next');
+  const isCourierSignup = nextParam === routes.courierApply;
+  const isMerchantSignup = nextParam === routes.merchantApply;
+
+  // "?next=" (e.g. from "Sell with SwiftDrop" or "Register as a courier") is remembered for after login, also across Google login
+  useEffect(rememberNextFromUrl, [nextParam]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -57,11 +61,19 @@ export function SignupPage() {
   return (
     <AuthLayout
       brandOnRight
-      headline="Join SwiftDrop."
-      tagline="Create an account to start shipping smarter today."
-      eyebrow="SIGN UP"
-      title="Create your account"
-      subtitle="Book deliveries and track every parcel."
+      headline={isCourierSignup ? 'Deliver with SwiftDrop.' : 'Join SwiftDrop.'}
+      tagline={
+        isCourierSignup
+          ? 'Create your account first, then submit your vehicle and contact details for admin approval.'
+          : 'Create an account to start shipping smarter today.'
+      }
+      eyebrow={isCourierSignup ? 'COURIER REGISTRATION' : isMerchantSignup ? 'MERCHANT SIGN UP' : 'SIGN UP'}
+      title={isCourierSignup ? 'Create your courier account' : 'Create your account'}
+      subtitle={
+        isCourierSignup
+          ? 'After signing up, the courier application form will open automatically.'
+          : 'Book deliveries and track every parcel.'
+      }
     >
       {done ? (
         // Same message whether or not the email was already registered (the service never reveals which)
@@ -89,9 +101,35 @@ export function SignupPage() {
       <GoogleButton onClick={() => void startGoogleLogin()} />
 
       <EntryPoints items={[
-        { icon: 'user', title: 'Log in', text: 'Already have an account?', onClick: () => { forgetNext(); navigate(routes.login); } },
-        { icon: 'store', title: 'Sell with SwiftDrop', text: 'Are you a business?',
-          onClick: () => navigate(withNext(routes.signup, routes.merchantApply)) },
+        {
+          icon: 'user',
+          title: 'Log in',
+          text: 'Already have an account?',
+          onClick: () => {
+            if (isCourierSignup) navigate(withNext(routes.login, routes.courierApply));
+            else if (isMerchantSignup) navigate(withNext(routes.login, routes.merchantApply));
+            else {
+              forgetNext();
+              navigate(routes.login);
+            }
+          },
+        },
+        ...(!isCourierSignup
+          ? [{
+              icon: 'truck' as const,
+              title: 'Register as a courier',
+              text: 'Want to deliver?',
+              onClick: () => navigate(withNext(routes.signup, routes.courierApply)),
+            }]
+          : []),
+        ...(!isMerchantSignup
+          ? [{
+              icon: 'store' as const,
+              title: 'Sell with SwiftDrop',
+              text: 'Are you a business?',
+              onClick: () => navigate(withNext(routes.signup, routes.merchantApply)),
+            }]
+          : []),
       ]} />
     </AuthLayout>
   );

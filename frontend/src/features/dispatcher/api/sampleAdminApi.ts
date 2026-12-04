@@ -2,6 +2,10 @@ import { DISPATCH_CHANGED_EVENT, DispatchError } from './dispatchCommon';
 import type {
   AdminRole,
   AdminUser,
+  CourierApplication,
+  CourierApplicationStatus,
+  CourierApprovalProfileInput,
+  CourierDecisionResult,
   CourierProfile,
   CourierProfileInput,
   CourierReport,
@@ -70,6 +74,26 @@ const merchantApplications: MerchantApplication[] = [
     merchantId: 'm-01', businessName: 'Sanduni Fashion', registrationNumber: 'PV00198432', website: null,
     applicantName: 'Sanduni Wickramasinghe', applicantEmail: 'sanduni@sandunifashion.example.lk', submittedAt: hoursAgo(400),
     status: 'APPROVED', decidedAt: hoursAgo(380), reason: null,
+  },
+];
+
+const courierApplications: CourierApplication[] = [
+  {
+    applicationId: 'ca-01',
+    userId: 'u-03',
+    applicantName: 'Nimal Perera',
+    applicantEmail: 'nimal.perera@example.lk',
+    role: 'COURIER',
+    status: 'PENDING',
+    note: 'Phone: 0774561234 | Vehicle: Motorcycle | Plate: WP BGH-4421 | Zone: Colombo | Note: 3 years express courier experience',
+    phoneNumber: '0774561234',
+    vehicleType: 'Motorcycle',
+    vehicleNumber: 'WP BGH-4421',
+    preferredZone: 'Colombo',
+    additionalNote: '3 years express courier experience',
+    submittedAt: hoursAgo(6),
+    decidedAt: null,
+    reason: null,
   },
 ];
 
@@ -179,6 +203,78 @@ export function setMerchantSuspended(merchantId: string, suspended: boolean): Pr
   application.status = suspended ? 'SUSPENDED' : 'APPROVED';
   changed();
   return delay(undefined);
+}
+
+/* ---------- Courier role approvals (auth service) ---------- */
+
+export function listCourierApplications(status?: CourierApplicationStatus): Promise<CourierApplication[]> {
+  const rows = courierApplications
+    .filter((a) => !status || a.status === status)
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  return delay(rows);
+}
+
+export function decideCourierApplication(
+  application: CourierApplication,
+  decision: 'APPROVE' | 'REJECT',
+  reason = '',
+  profile?: CourierApprovalProfileInput,
+): Promise<CourierDecisionResult> {
+  const existing = courierApplications.find((a) => a.applicationId === application.applicationId);
+  const trimmed = reason.trim();
+  if (!existing) return fail('This courier application no longer exists.');
+  if (existing.status !== 'PENDING') return fail('This application has already been decided.');
+  if (decision === 'REJECT' && !trimmed) return fail('Tell the applicant why it was rejected.');
+  if (trimmed.length > 500) return fail('Keep the reason under 500 characters.');
+  existing.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  existing.decidedAt = new Date().toISOString();
+  existing.reason = trimmed || null;
+
+  let provisioned = false;
+  if (decision === 'APPROVE') {
+    const owner = users.find((u) => u.id === existing.userId || u.email === existing.applicantEmail);
+    if (owner && !owner.roles.includes('COURIER')) owner.roles.push('COURIER');
+    const phone = (profile?.phoneNumber ?? existing.phoneNumber).trim();
+    if (owner && phone && ![...courierUserIds.values()].includes(owner.id)) {
+      const courierId = Math.max(...sampleCouriers.map((c) => c.courierId)) + 1;
+      sampleCouriers.push({
+        courierId,
+        name: owner.name,
+        phoneNumber: phone,
+        vehicleType: (profile?.vehicleType ?? existing.vehicleType).trim() || null,
+        vehicleNumber: (profile?.vehicleNumber ?? existing.vehicleNumber).trim() || null,
+        availability: 'AVAILABLE',
+      });
+      courierUserIds.set(courierId, owner.id);
+      provisioned = true;
+    }
+  }
+  changed();
+  return delay({ provisioned });
+}
+
+export function provisionApprovedCourierProfile(
+  application: CourierApplication,
+  profile?: CourierApprovalProfileInput,
+): Promise<CourierDecisionResult> {
+  const owner = users.find((u) => u.id === application.userId || u.email === application.applicantEmail);
+  const phone = (profile?.phoneNumber ?? application.phoneNumber).trim();
+  if (!owner || !phone) return fail('Enter a valid phone number for this courier.');
+  if (!owner.roles.includes('COURIER')) owner.roles.push('COURIER');
+  if (![...courierUserIds.values()].includes(owner.id)) {
+    const courierId = Math.max(...sampleCouriers.map((c) => c.courierId)) + 1;
+    sampleCouriers.push({
+      courierId,
+      name: owner.name,
+      phoneNumber: phone,
+      vehicleType: (profile?.vehicleType ?? application.vehicleType).trim() || null,
+      vehicleNumber: (profile?.vehicleNumber ?? application.vehicleNumber).trim() || null,
+      availability: 'AVAILABLE',
+    });
+    courierUserIds.set(courierId, owner.id);
+  }
+  changed();
+  return delay({ provisioned: true });
 }
 
 /* ---------- Courier profiles (dispatcher module) ---------- */

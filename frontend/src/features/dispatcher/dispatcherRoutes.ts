@@ -8,6 +8,7 @@ export const dispatcherPages = [
   { id: 'admin', title: 'Overview', icon: 'grid', section: 'Admin' },
   { id: 'users', title: 'Users and Roles', icon: 'users', section: 'Admin' },
   { id: 'merchants', title: 'Merchant Approvals', icon: 'store', section: 'Admin' },
+  { id: 'courier-approvals', title: 'Courier Approvals', icon: 'check', section: 'Admin' },
   { id: 'couriers', title: 'Couriers', icon: 'truck', section: 'Admin' },
   { id: 'zones', title: 'Delivery Zones', icon: 'map', section: 'Admin' },
   { id: 'pricing', title: 'Pricing', icon: 'tag', section: 'Admin' },

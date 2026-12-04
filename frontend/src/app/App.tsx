@@ -9,6 +9,7 @@ import { VerifyEmailPage } from '../features/auth/pages/VerifyEmailPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
 import { CourierApp } from '../pages/courier/CourierApp';
+import { CourierApplicationPage } from '../pages/courier/CourierApplicationPage';
 import { ProtectedMerchantRoute } from '../features/merchant/components/ProtectedMerchantRoute';
 import { MerchantPortal } from '../features/merchant/MerchantPortal';
 import { matchMerchantRoute } from '../features/merchant/merchantRoutes';
@@ -24,6 +25,7 @@ export default function App() {
   // Every page, plus the AI assistant floating on top (PR #39). Notifications and the dashboard open inside the
   // customer portal (no separate old pages).
   const renderContent = () => {
+    if (path === routes.courierApply) return <CourierApplicationPage />;
     if (path.startsWith('/courier')) return <CourierApp />;
     if (path === routes.publicTrack || path.startsWith('/track/')) return <PublicTrackingPage />;
     if (path.startsWith('/customer/')) return <CustomerPortal />;

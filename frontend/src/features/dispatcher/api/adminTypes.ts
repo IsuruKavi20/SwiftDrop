@@ -24,6 +24,40 @@ export interface AdminUser {
 
 export type MerchantApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 
+export type CourierApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+
+/** A courier role application (POST /api/v1/me/role-applications, GET /api/v1/admin/role-applications?role=COURIER). */
+export interface CourierApplication {
+  applicationId: string;
+  userId: string;
+  applicantName: string;
+  applicantEmail: string;
+  role: string;
+  status: CourierApplicationStatus;
+  note: string | null;
+  phoneNumber: string;
+  vehicleType: string;
+  vehicleNumber: string;
+  preferredZone: string;
+  additionalNote: string;
+  submittedAt: string;
+  decidedAt: string | null;
+  /** Decision reason shown to applicant on rejection. */
+  reason: string | null;
+}
+
+export interface CourierApprovalProfileInput {
+  phoneNumber: string;
+  vehicleType: string;
+  vehicleNumber: string;
+  assignedZone: string;
+}
+
+export interface CourierDecisionResult {
+  provisioned: boolean;
+  warning?: string;
+}
+
 /** A merchant application (POST /api/v1/merchants/application, GET /api/v1/admin/merchants). */
 export interface MerchantApplication {
   merchantId: string;

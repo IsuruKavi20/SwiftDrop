@@ -4,7 +4,7 @@ import { navigate, routes } from '../../../app/router';
 import { logOut } from '../../auth/api/authApi';
 import { otherAreas } from '../../auth/lib/areas';
 import { countUnassignedDeliveries, getStatusCounts, usingSampleData } from '../api/dispatcherApi';
-import { listMerchantApplications } from '../api/adminApi';
+import { listCourierApplications, listMerchantApplications } from '../api/adminApi';
 import { dispatcherPages, dispatcherPath, dispatcherSections, type DispatcherPageId } from '../dispatcherRoutes';
 import { useLiveCounts } from '../lib/useLiveCounts';
 import { useTableLabels } from '../lib/useTableLabels';
@@ -33,14 +33,18 @@ function writeCollapsed(collapsed: boolean) {
   try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0'); } catch { /* not remembered; still works */ }
 }
 
-/** Sidebar counts: merchant applications to review, parcels waiting for a courier, and failed deliveries. */
+/** Sidebar counts: merchant & courier applications to review, parcels waiting for a courier, and failed deliveries. */
 async function loadNavCounts(): Promise<Partial<Record<DispatcherPageId, number>>> {
   // Each count on its own: if the auth service is down, the dispatch counts still show
-  const [pending, unassigned, counts] = await Promise.allSettled([
-    listMerchantApplications('PENDING'), countUnassignedDeliveries(), getStatusCounts(),
+  const [pendingMerchants, pendingCouriers, unassigned, counts] = await Promise.allSettled([
+    listMerchantApplications('PENDING'),
+    listCourierApplications('PENDING'),
+    countUnassignedDeliveries(),
+    getStatusCounts(),
   ]);
   return {
-    merchants: pending.status === 'fulfilled' ? pending.value.length : undefined,
+    merchants: pendingMerchants.status === 'fulfilled' ? pendingMerchants.value.length : undefined,
+    'courier-approvals': pendingCouriers.status === 'fulfilled' ? pendingCouriers.value.length : undefined,
     unassigned: unassigned.status === 'fulfilled' ? unassigned.value : undefined,
     failed: counts.status === 'fulfilled' ? counts.value.FAILED : undefined,
   };

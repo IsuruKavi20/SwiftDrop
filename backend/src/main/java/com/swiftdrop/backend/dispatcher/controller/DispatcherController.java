@@ -113,6 +113,13 @@ class DispatcherController {
         return profiles.create(request);
     }
 
+    /** Provisions a courier work profile right after an admin approves their courier role application. */
+    @PostMapping("/couriers/from-approval")
+    @ResponseStatus(HttpStatus.CREATED)
+    CourierWorkloadResponse createCourierFromApproval(@Valid @RequestBody CourierProfileRequest request) {
+        return profiles.createFromApproval(request);
+    }
+
     /** Edits phone, vehicle and availability. */
     @PutMapping("/couriers/{courierId}")
     CourierWorkloadResponse updateCourier(@PathVariable Long courierId, @Valid @RequestBody CourierProfileRequest request) {

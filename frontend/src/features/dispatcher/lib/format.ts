@@ -1,4 +1,4 @@
-import type { AdminRole, MerchantApplicationStatus } from '../api/adminTypes';
+import type { AdminRole, CourierApplicationStatus, MerchantApplicationStatus } from '../api/adminTypes';
 import type { CourierAvailability, DeliverySource, DeliveryStatus, DispatchDelivery, DispatchParcel } from '../api/dispatcherTypes';
 
 export const statusLabels: Record<DeliveryStatus, string> = {
@@ -80,6 +80,13 @@ export const merchantStatusLabels: Record<MerchantApplicationStatus, string> = {
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
+};
+
+export const courierApplicationStatusLabels: Record<CourierApplicationStatus, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
 };
 
 /** Delivered ÷ (delivered + failed); null when there is nothing to divide. */
