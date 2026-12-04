@@ -41,6 +41,7 @@ export interface MapInstance {
 export interface MarkerInstance {
   setPosition(location: LatLng | null): void;
   setMap(map: MapInstance | null): void;
+  setDraggable(draggable: boolean): void;
   addListener(event: string, handler: (e: { latLng?: LatLngObject | null }) => void): { remove(): void };
 }
 interface MapLib { Map: new (element: HTMLElement, options: Record<string, unknown>) => MapInstance }

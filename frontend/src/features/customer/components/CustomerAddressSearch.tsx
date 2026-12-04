@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { SavedAddress } from '../api/customerApi';
 import { addressFromGooglePlace, canonicalDistrict, isSriLankanPlace, type CustomerLocationFields } from '../utils/customerLocation';
 import {
-  addressAt, browserKey, mapLib, markerLib, places, pointFor, toPoint,
+  addressAt, browserKey, GeocodingUnavailable, mapLib, markerLib, places, pointFor, toPoint,
   type GeocodedPlace, type LatLng, type MapInstance, type MarkerInstance, type PlacePrediction,
 } from './googleMaps';
 import s from './CustomerAddressSearch.module.css';
@@ -45,6 +45,10 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
   const applied = useRef(fieldsKey(address));   // the fields this box set last; anything else was typed by hand
   const work = useRef(0);                        // newest async request wins
   const session = useRef<object | null>(null);   // one Google billing session per search
+  const [canGeocode, setCanGeocode] = useState(true);
+  const geocodeOn = useRef(true);                // same as canGeocode, readable inside map listeners
+  const shownPoint = useRef<LatLng | null>(null);
+  useEffect(() => { shownPoint.current = point; }, [point]);
   const mapHost = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
   const marker = useRef<MarkerInstance | null>(null);
@@ -72,8 +76,17 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
     if (at) setPoint(at);
   }
 
+  // Google refuses address lookups on a project without billing. Then the map-only extras switch off
+  // quietly and the box works like a plain search: suggestions, pick, pin.
+  function lookupRefused(error: unknown): boolean {
+    if (!(error instanceof GeocodingUnavailable)) return false;
+    geocodeOn.current = false;
+    setCanGeocode(false);
+    return true;
+  }
+
   async function locate(fields: CustomerLocationFields, request: number) {
-    if (!browserKey || !fields.street.trim() || !fields.city.trim()) return;
+    if (!browserKey || !geocodeOn.current || !fields.street.trim() || !fields.city.trim()) return;
     try {
       const exact = await pointFor(`${fields.street}, ${fields.city}, ${fields.district}, Sri Lanka`);
       // Many Sri Lankan street addresses are unknown to Google: then at least show the city.
@@ -83,8 +96,10 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
       setPoint(place.point);
       checkDistrict(place, fields);
       if (!exact) setError(`Google does not know this street, so the pin is in ${fields.city}. Drag it to the exact place if you like.`);
-    } catch {
-      if (request === work.current) setError('The map cannot look up addresses right now. The address fields still work.');
+    } catch (error) {
+      if (!lookupRefused(error) && request === work.current) {
+        setError('The map cannot look up addresses right now. The address fields still work.');
+      }
     }
   }
 
@@ -113,11 +128,12 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
   }
 
   async function chooseOnMap(at: LatLng) {
+    if (!geocodeOn.current) { marker.current?.setPosition(shownPoint.current); return; }
     const request = ++work.current;
-    const before = point;
+    const before = shownPoint.current;   // the map listeners outlive renders, so read the pin from a ref
     setPoint(at);
     // A refused point puts the pin back, so the pin never shows a place the fields do not hold.
-    const refuse = (message: string) => { setPoint(before); setError(message); };
+    const refuse = (message: string) => { setPoint(before); marker.current?.setPosition(before); setError(message); };
     try {
       const place = await addressAt(at);
       if (request !== work.current) return;
@@ -125,8 +141,10 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
       const fields = addressFromGooglePlace(place);
       apply(fields, place.formattedAddress ?? fields.street, at);
       if (!fields.city || !fields.district) setError('Check the City and District fields below. Google did not give both.');
-    } catch {
-      if (request === work.current) refuse('Map address lookup is not available right now. Please enter the address in the fields below.');
+    } catch (error) {
+      if (request !== work.current) return;
+      if (lookupRefused(error)) { setPoint(before); marker.current?.setPosition(before); return; }
+      refuse('Map address lookup is not available right now. Please enter the address in the fields below.');
     }
   }
 
@@ -188,6 +206,8 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [label]);
 
+  useEffect(() => { marker.current?.setDraggable(canGeocode); }, [canGeocode]);
+
   useEffect(() => {
     if (!map.current || !marker.current) return;
     marker.current.setPosition(point);
@@ -200,6 +220,9 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
     else if (e.key === 'Enter' && open && options[active]) { e.preventDefault(); choose(options[active]); }
     else if (e.key === 'Escape') setOpen(false);
   }
+
+  // Without Google there is nothing to search; without saved places too, the fields below are all there is.
+  if (!browserKey && savedAddresses.length === 0) return null;
 
   const optionId = (i: number) => `${listId}-${i}`;
   const showList = open && options.length > 0;
@@ -228,7 +251,7 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
     </div>
     {browserKey && <div className={s.mapWrap}>
       <div className={s.map} ref={mapHost} aria-label={`Map of the ${label} place. Click the map or drag the pin to choose.`}/>
-      <span className={s.mapHint}>Click the map or drag the pin</span>
+      <span className={s.mapHint}>{canGeocode ? 'Click the map or drag the pin' : 'Search above to place the pin'}</span>
     </div>}
     {districtHint && <p className={s.warning} role="status">
       Google places this in {districtHint} district.{' '}
