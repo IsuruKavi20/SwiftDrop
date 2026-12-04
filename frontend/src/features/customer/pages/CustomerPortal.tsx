@@ -4,7 +4,7 @@ import { logOut, refresh } from '../../auth/api/authApi';
 import { getAccessToken, readClaims } from '../../auth/lib/session';
 import { otherAreas } from '../../auth/lib/areas';
 import { CompleteProfileForm } from '../components/CompleteProfileForm';
-import { CustomerPlacePicker } from '../components/CustomerPlacePicker';
+import { CustomerAddressSearch } from '../components/CustomerAddressSearch';
 import { bookingPriceChanged, isUsableFeeEstimate } from '../utils/customerLocation';
 import { CustomerSupportPage } from './CustomerSupportPage';
 import { NotificationsPage } from '../../notification/pages/NotificationsPage';
@@ -188,23 +188,7 @@ function BookingPage(){
   useEffect(()=>{getSavedAddresses().then(setSavedAddresses).catch(()=>undefined)},[]);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [info,setInfo]=useState('');
-  // One address source at a time: the saved-location menu shows a choice only while the fields still hold it,
-  // and picking a saved location clears the Google search box (a new key remounts the picker).
-  const [savedChoice,setSavedChoice]=useState<Record<AddressPart,string>>({pickup:'',destination:''});
-  const [pickerReset,setPickerReset]=useState<Record<AddressPart,number>>({pickup:0,destination:0});
-  const forgetSavedChoice=(which:AddressPart)=>setSavedChoice(old=>({...old,[which]:''}));
-  const placeFields:(keyof BookingInput['pickup'])[]=['street','city','district','postalCode'];
-  const updateAddress=(which:AddressPart,key:keyof BookingInput['pickup'],value:string)=>{
-    if(placeFields.includes(key)) forgetSavedChoice(which);
-    setDraft(old=>({...old,[which]:{...old[which],[key]:value}}));
-  };
-  const chooseSaved=(which:AddressPart,id:string)=>{
-    setSavedChoice(old=>({...old,[which]:id}));
-    const chosen=savedAddresses.find(a=>String(a.id)===id);
-    if(!chosen) return;
-    setDraft(prev=>({...prev,[which]:{...prev[which],street:chosen.street,city:chosen.city,district:chosen.district,postalCode:chosen.postalCode??''}}));
-    setPickerReset(old=>({...old,[which]:old[which]+1}));
-  };
+  const updateAddress=(which:AddressPart,key:keyof BookingInput['pickup'],value:string)=>setDraft(old=>({...old,[which]:{...old[which],[key]:value}}));
   const sizePresets: Record<string,[number,number,number]> = {SMALL:[20,15,10],MEDIUM:[30,20,10],LARGE:[50,40,30]};
   const sizeOf = (parcel: BookingInput['parcels'][number]) =>
     Object.entries(sizePresets).find(([,d]) => d[0]===parcel.lengthCm && d[1]===parcel.widthCm && d[2]===parcel.heightCm)?.[0] ?? 'CUSTOM';
@@ -329,7 +313,7 @@ function BookingPage(){
       </section>
     </div>:
     <form onSubmit={e=>void estimate(e)} className={s.stack}>
-      {(['pickup','destination'] as AddressPart[]).map(which=><section className={s.card} key={which}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>{which==='pickup'?1:2}</span><Icon name={which==='pickup'?'package':'pin'} size={18} className={s.sectionIcon}/>{which==='pickup'?'Pickup details':'Recipient & delivery destination'}</h3></div>{savedAddresses.length>0&&<label className={s.field}><span>Fill address from saved locations (optional)</span><select value={savedChoice[which]} onChange={e=>chooseSaved(which,e.target.value)}><option value="">Enter a new address</option>{savedAddresses.map(a=><option value={a.id} key={a.id}>{a.label} — {a.city}</option>)}</select></label>}<CustomerPlacePicker key={`${which}-${pickerReset[which]}`} name={which} address={draft[which]} onSelect={address=>{forgetSavedChoice(which);setDraft(prev=>({...prev,[which]:{...prev[which],...address}}))}}/><div className={s.formGrid}>{([['contactName',which==='pickup'?'Sender full name':'Recipient full name'],['contactPhone','Contact number'],['street','Street address'],['city','City'],['district','District'],['postalCode','Postal code (optional)']] as [keyof BookingInput['pickup'],string][]).map(([key,label])=><label className={key==='street'?s.wide:s.field} key={key}><span>{label}</span><input required={key!=='postalCode'} value={draft[which][key]} onChange={e=>updateAddress(which,key,e.target.value)} placeholder={label} maxLength={key==='street'?255:100} type={key==='contactPhone'?'tel':'text'} pattern={key==='contactPhone'?"^\\+?[0-9]{9,15}$":undefined} /></label>)}</div></section>)}
+      {(['pickup','destination'] as AddressPart[]).map(which=><section className={s.card} key={which}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>{which==='pickup'?1:2}</span><Icon name={which==='pickup'?'package':'pin'} size={18} className={s.sectionIcon}/>{which==='pickup'?'Pickup details':'Recipient & delivery destination'}</h3></div><CustomerAddressSearch name={which} address={draft[which]} savedAddresses={savedAddresses} onSelect={address=>setDraft(prev=>({...prev,[which]:{...prev[which],...address}}))}/><div className={s.formGrid}>{([['contactName',which==='pickup'?'Sender full name':'Recipient full name'],['contactPhone','Contact number'],['street','Street address'],['city','City'],['district','District'],['postalCode','Postal code (optional)']] as [keyof BookingInput['pickup'],string][]).map(([key,label])=><label className={key==='street'?s.wide:s.field} key={key}><span>{label}</span><input required={key!=='postalCode'} value={draft[which][key]} onChange={e=>updateAddress(which,key,e.target.value)} placeholder={label} maxLength={key==='street'?255:100} type={key==='contactPhone'?'tel':'text'} pattern={key==='contactPhone'?"^\\+?[0-9]{9,15}$":undefined} /></label>)}</div></section>)}
       <section className={s.card}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>3</span><Icon name="truck" size={18} className={s.sectionIcon}/>Parcel details</h3>
         <button type="button" className={s.secondary} disabled={draft.parcels.length>=20} onClick={addParcel}>+ Add parcel</button></div>
         <fieldset className={s.serviceGroup}><legend>Delivery service</legend>

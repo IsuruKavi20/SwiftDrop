@@ -15,7 +15,7 @@ This update starts from `SwiftDrop-main 2.zip` supplied by the team. No Admin, M
 
 The backend already has the server-side Google Routes API integration using `GOOGLE_MAPS_API_KEY`. Do **not** put that unrestricted server key in the frontend.
 
-Create a **separate** Google Maps browser key with **HTTP referrer restrictions** and API restrictions allowing the **Maps JavaScript API** and **Places API (New)**. Enable billing in the relevant Google Cloud project. The browser key is intentionally sent to Google from the browser and is *not* a secret: limit its allowed referrers (e.g. `http://localhost:5173/*` in development) and restrict its allowed APIs.
+Create a **separate** Google Maps browser key with **HTTP referrer restrictions** and API restrictions allowing the **Maps JavaScript API**, **Places API (New)** and **Geocoding API** (the map pin turns a clicked point into an address, and a typed address into a pin). Enable billing in the relevant Google Cloud project. The browser key is intentionally sent to Google from the browser and is *not* a secret: limit its allowed referrers (e.g. `http://localhost:5173/*` in development) and restrict its allowed APIs.
 
 Create `frontend/.env.local` locally (do not commit it) and add:
 
@@ -99,7 +99,7 @@ For optional Google Places search and map preview in the **Customer frontend**, 
 VITE_GOOGLE_MAPS_BROWSER_KEY=YOUR_RESTRICTED_BROWSER_KEY
 ```
 
-Restart Vite afterwards. Maps JavaScript API and Places API (New) must be enabled for that key. **Never share or commit real keys**.
+Restart Vite afterwards. Maps JavaScript API, Places API (New) and Geocoding API must be enabled for that key. **Never share or commit real keys**.
 
 ### Limitations
 
