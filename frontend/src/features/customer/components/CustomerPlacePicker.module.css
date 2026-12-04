@@ -1,0 +1,16 @@
+.picker{display:grid;gap:9px;border:1px solid #eee2cd;background:#fcf9f0;border-radius:16px;padding:14px 16px;margin:10px 0 18px}
+.picker>strong{font-size:13px;color:#3f2f1f}
+.optional{font-weight:450;color:#847566}
+.hint{margin:0;color:#806e5d;font-size:12px;line-height:1.5}
+.autocomplete{min-height:45px}
+/* Google's search box (a web component): styled like the portal's text fields (.field input in CustomerPortal.module.css).
+   Only the outer element can be styled; Google draws the inside. */
+.autocomplete gmp-place-autocomplete{display:block;width:100%;max-width:100%;box-sizing:border-box;color-scheme:light;background-color:#fff;color:#3f2f1f;border:1px solid #ddd4c4;border-radius:14px;font-family:inherit;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+.autocomplete gmp-place-autocomplete:hover{border-color:#cfc3ab}
+.autocomplete gmp-place-autocomplete:focus-within{border-color:#ccac65;box-shadow:0 0 0 3px #f4d58d45}
+.selection{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:#eff7ed;color:#31553a;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.warning{margin:0;color:#8c5b18;font-size:12px;line-height:1.5}
+.mapWrap{height:180px;border-radius:12px;overflow:hidden;position:relative;border:1px solid #e3dccb}
+.map{width:100%;height:100%}
+.mapPin{position:absolute;left:50%;top:50%;transform:translate(-50%,-66%);pointer-events:none;font-size:30px;line-height:1;color:#be4e35;text-shadow:0 1px 3px #fff}
+@media(max-width:650px){.picker{padding:12px}.mapWrap{height:150px}}

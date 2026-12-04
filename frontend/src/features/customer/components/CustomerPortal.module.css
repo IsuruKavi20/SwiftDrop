@@ -168,6 +168,7 @@
 .barMoving{background:#7aa7bd}
 .barDone{background:#2e6b3a}
 .barFailed{background:#d77a63}
+.barCancelled{background:#9b9187}
 @media (max-width:950px){.hero{grid-template-columns:1fr}.heroScene{display:none}}
 @media (prefers-reduced-motion:reduce){.heroPrimary,.heroGhost{transition:none}.heroPrimary:hover{transform:none}}
 

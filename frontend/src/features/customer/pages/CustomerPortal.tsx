@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type SubmitEvent, type ReactNode } from 'react';
 import { navigate, routes, usePath } from '../../../app/router';
 import { logOut, refresh } from '../../auth/api/authApi';
 import { getAccessToken, readClaims } from '../../auth/lib/session';
 import { otherAreas } from '../../auth/lib/areas';
 import { CompleteProfileForm } from '../components/CompleteProfileForm';
+import { CustomerPlacePicker } from '../components/CustomerPlacePicker';
+import { bookingPriceChanged, isUsableFeeEstimate } from '../utils/customerLocation';
 import { CustomerSupportPage } from './CustomerSupportPage';
 import { NotificationsPage } from '../../notification/pages/NotificationsPage';
 import { NotificationBell } from '../../notification/components/NotificationBell';
@@ -17,14 +19,16 @@ import {
 } from '../api/customerApi';
 import s from '../components/CustomerPortal.module.css';
 
-/** Google Maps directions for the same two addresses the server asked Google about, so anyone can compare the km. */
-const googleRouteUrl=(from:string,to:string)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=driving`;import logoIcon from '../../../assets/brand/logo-mark.svg';
+import logoIcon from '../../../assets/brand/logo-mark.svg';
 import { Icon, type IconName } from '../../../shared/ui/Icon';
 import { DeliveryScene } from '../../../shared/ui/DeliveryScene';
 
+/** Open the exact address pair used by the shared backend routing estimate. */
+const googleRouteUrl=(from:string,to:string)=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=driving`;
+
 // PENDING and CONFIRMED are internal booking states. The assignment calls a confirmed booking CREATED.
 const STATUS_FLOW: DeliveryStatus[] = ['CONFIRMED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'];
-const fmtMoney = (amount?: number | null) => amount == null ? '—' : `LKR ${Number(amount).toLocaleString('en-LK', {minimumFractionDigits:2,maximumFractionDigits:2})}`;
+const fmtMoney = (amount?: number | null) => amount == null || !Number.isFinite(amount) ? '—' : `LKR ${amount.toLocaleString('en-LK', {minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const fmtDate = (date?: string | null) => date ? new Date(date).toLocaleString('en-LK', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Colombo'}) : '—';
 const fmtShort = (date?: string | null) => date ? new Date(date).toLocaleDateString('en-LK',{day:'numeric',month:'short',year:'numeric'}) : '—';
 const message = (error: unknown) => {
@@ -116,7 +120,7 @@ export function CustomerPortal() {
           {path===routes.customerNotifications?<NotificationsPage/>:null}
           {path===routes.customerAccount?<ProfilePage profile={profile!} onChange={setProfile}/>:null}
           {path===routes.customerSupport?<CustomerSupportPage/>:null}
-          {/^\/customer\/deliveries\/\d+$/.test(path)?<DetailPage id={Number(path.split('/').pop())}/>:null}
+          {/^\/customer\/deliveries\/\d+$/.test(path)?<DetailPage key={path.split('/').pop()} id={Number(path.split('/').pop())}/>:null}
         </>}
       </main>
     </div>
@@ -129,7 +133,7 @@ function greeting(){const hour=Number(new Date().toLocaleString('en-LK',{hour:'n
 
 // One bar split by status (display only); empty grey bar when there are no deliveries yet
 function StatusBar({counts}:{counts:Record<DeliveryStatus,number>}){
-  const parts=[['Booked',counts.PENDING+counts.CONFIRMED,s.barBooked],['On the way',counts.PICKED_UP+counts.IN_TRANSIT+counts.OUT_FOR_DELIVERY,s.barMoving],['Delivered',counts.DELIVERED,s.barDone],['Failed',counts.FAILED,s.barFailed]] as const;
+  const parts=[['Booked',counts.PENDING+counts.CONFIRMED,s.barBooked],['On the way',counts.PICKED_UP+counts.IN_TRANSIT+counts.OUT_FOR_DELIVERY,s.barMoving],['Delivered',counts.DELIVERED,s.barDone],['Failed',counts.FAILED,s.barFailed],['Cancelled',counts.CANCELLED,s.barCancelled]] as const;
   const total=parts.reduce((sum,[,n])=>sum+n,0);
   return <div className={s.statusBarWrap}>
     <div className={s.statusBar} role="img" aria-label={parts.map(([label,n])=>`${label} ${n}`).join(', ')}>{total>0&&parts.filter(([,n])=>n>0).map(([label,n,cls])=><span key={label} className={cls} style={{flexGrow:n}}/>)}</div>
@@ -179,9 +183,11 @@ function BookingPage(){
   const [quote,setQuote]=useState<FeeEstimate|null>(null);
   const [confirmed,setConfirmed]=useState<DeliveryDetails|null>(null);
   const [pending,setPending]=useState<DeliveryDetails|null>(null);
+  const [repricedFee,setRepricedFee]=useState<number|null>(null);
   const [savedAddresses,setSavedAddresses]=useState<SavedAddress[]>([]);
   useEffect(()=>{getSavedAddresses().then(setSavedAddresses).catch(()=>undefined)},[]);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [info,setInfo]=useState('');
   const updateAddress=(which:AddressPart,key:keyof BookingInput['pickup'],value:string)=>setDraft(old=>({...old,[which]:{...old[which],[key]:value}}));
   const sizePresets: Record<string,[number,number,number]> = {SMALL:[20,15,10],MEDIUM:[30,20,10],LARGE:[50,40,30]};
   const sizeOf = (parcel: BookingInput['parcels'][number]) =>
@@ -197,8 +203,64 @@ function BookingPage(){
   const addParcel=()=>setDraft(old=>old.parcels.length>=20?old:{...old,parcels:[...old.parcels,
     {description:'',weightKg:1,lengthCm:30,widthCm:20,heightCm:10}]});
   const removeParcel=(index:number)=>setDraft(old=>old.parcels.length<=1?old:{...old,parcels:old.parcels.filter((_,i)=>i!==index)});
-  async function estimate(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{setQuote(await estimateDelivery(draft))}catch(err){setError(message(err))}finally{setBusy(false)}}
-  async function book(){setBusy(true);setError('');try{const created=pending??await createDelivery(draft);setPending(created);setConfirmed(await confirmDelivery(created.id));setQuote(null)}catch(err){setError(message(err))}finally{setBusy(false)}}
+  async function estimate(e:SubmitEvent){
+    e.preventDefault();setBusy(true);setError('');setInfo('');setRepricedFee(null);
+    try {
+      const result=await estimateDelivery(draft);
+      if (!isUsableFeeEstimate(result)) {
+        setQuote(null);
+        setError('The server returned an invalid delivery estimate. No booking was created. Please try again or contact support.');
+        return;
+      }
+      setQuote(result);
+    } catch(err){setQuote(null);setError(message(err))} finally{setBusy(false)}
+  }
+  async function book(){
+    if (busy) return;
+    setBusy(true);setError('');setInfo('');
+    try {
+      // Reuse the same PENDING delivery after a failed confirmation instead of creating a duplicate.
+      const created=pending??await createDelivery(draft);
+      setPending(created);
+      if (created.estimatedFee == null || !Number.isFinite(created.estimatedFee) || created.estimatedFee < 0) {
+        setError('The server did not return a valid saved price. Check My deliveries before confirming this booking.');
+        return;
+      }
+      // Rates can change between previewing a quote and saving a PENDING delivery.
+      if (!pending && quote && bookingPriceChanged(quote.totalFee, created.estimatedFee)) {
+        setRepricedFee(created.estimatedFee);
+        return;
+      }
+      try {
+        setConfirmed(await confirmDelivery(created.id));
+        setQuote(null);
+      } catch (failure) {
+        // If the server confirmed but the response was lost, GET provides the true status.
+        // Do not encourage another booking when confirmation has already succeeded.
+        try {
+          const current = await getDelivery(created.id);
+          if (['CONFIRMED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(current.status)) {
+            setConfirmed(current);
+            setQuote(null);
+            return;
+          }
+        } catch { /* The status check may be offline too; the original error is shown below. */ }
+        throw failure;
+      }
+    } catch(err){
+      setError(message(err));
+      if (!pending) setInfo('If the connection dropped, check My deliveries before attempting another booking. Your request may already be saved.');
+    } finally{setBusy(false)}
+  }
+  async function abandonPending(){
+    if (!pending || busy) return;
+    setBusy(true);setError('');setInfo('');
+    try {
+      await cancelDelivery(pending.id, repricedFee!==null?'Declined revised delivery fee':'Customer chose to edit the booking');
+      setPending(null);setQuote(null);setRepricedFee(null);
+      setInfo('Saved pending booking cancelled. You can now edit the delivery details and get a new estimate.');
+    } catch(err){setError(message(err))} finally{setBusy(false)}
+  }
   if(confirmed)return <div className={s.stack}>
     <div className={s.headingRow}><div><h2>Booking complete</h2><p>We have your delivery request. A courier will be assigned next.</p></div><BookingSteps current={3}/></div>
     <section className={`${s.card} ${s.successPanel}`}>
@@ -215,6 +277,7 @@ function BookingPage(){
   </div>;
   return <div className={s.stack}><div className={s.headingRow}><div><h2>{quote?'Review & confirm':'New parcel booking'}</h2><p>{quote?'Check the estimated fee and shipment details before booking.':'Fill in pickup, destination and parcel information.'}</p></div><BookingSteps current={quote?1:0}/></div>
     {error&&<Notice error>{error}</Notice>}
+    {info&&<Notice>{info}</Notice>}
     {quote?<div className={s.reviewGrid}>
       <section className={s.card}><h3>Shipment summary</h3>
         <div className={s.reviewRoute}>
@@ -235,18 +298,22 @@ function BookingPage(){
         <div className={s.billRow}><span>Service surcharge</span><strong>{fmtMoney(quote.serviceCharge)}</strong></div>
         <div className={s.total}><span>Total estimate</span><strong>{fmtMoney(quote.totalFee)}</strong></div>
         <p className={s.smallNote}>{quote.explanation}</p>
+        {quote.distanceKm===null&&<Notice>Google Maps road distance was unavailable for this route. This estimate uses the shared district-based fallback rate. Check the addresses before confirming.</Notice>}
+        {repricedFee!==null&&<Notice error>The price changed after your estimate. Your saved booking costs {fmtMoney(repricedFee)}, not {fmtMoney(quote.totalFee)}. Review this new price before selecting Confirm updated price.</Notice>}
         <a className={`${s.subtleLink} ${s.routeCheck}`} href={googleRouteUrl(quote.routeFrom,quote.routeTo)} target="_blank" rel="noopener noreferrer">
           <Icon name="pin" size={14}/>{quote.distanceKm!==null?'Check this route on Google Maps':'Road distance unavailable · view the route on Google Maps'}
         </a>
-        {pending&&<Notice>Your booking was saved. Retry confirmation to finish it safely without creating a duplicate.</Notice>}
+        {pending&&<Notice>The booking is saved as pending. You can confirm its saved price or cancel this pending booking before editing. Avoid creating another delivery if the connection was interrupted.</Notice>}
         <div className={s.receiptActions}>
-          <button type="button" className={s.primary} onClick={()=>void book()} disabled={busy}>{busy?'Processing…':pending?'Retry confirmation':'Confirm delivery'}</button>
-          <button type="button" className={s.secondary} disabled={pending!==null} title={pending?"Booking saved; retry confirmation rather than creating another booking.":undefined} onClick={()=>setQuote(null)}>Edit details</button>
+          <button type="button" className={s.primary} onClick={()=>void book()} disabled={busy}>{busy?'Processing…':repricedFee!==null?'Confirm updated price':pending?'Retry confirmation':'Confirm delivery'}</button>
+          {pending
+            ? <button type="button" className={s.secondary} disabled={busy} onClick={()=>void abandonPending()}>{busy?'Processing…':repricedFee!==null?'Decline price & cancel booking':'Cancel pending booking to edit'}</button>
+            : <button type="button" className={s.secondary} onClick={()=>{setQuote(null);setError('');setInfo('')}}>Edit details</button>}
         </div>
       </section>
     </div>:
     <form onSubmit={e=>void estimate(e)} className={s.stack}>
-      {(['pickup','destination'] as AddressPart[]).map(which=><section className={s.card} key={which}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>{which==='pickup'?1:2}</span><Icon name={which==='pickup'?'package':'pin'} size={18} className={s.sectionIcon}/>{which==='pickup'?'Pickup details':'Recipient & delivery destination'}</h3></div>{savedAddresses.length>0&&<label className={s.field}><span>Fill address from saved locations (optional)</span><select defaultValue="" onChange={e=>{const chosen=savedAddresses.find(a=>String(a.id)===e.target.value);if(chosen)setDraft(prev=>({...prev,[which]:{...prev[which],street:chosen.street,city:chosen.city,district:chosen.district,postalCode:chosen.postalCode??''}}))}}><option value="">Enter a new address</option>{savedAddresses.map(a=><option value={a.id} key={a.id}>{a.label} — {a.city}</option>)}</select></label>}<div className={s.formGrid}>{([['contactName',which==='pickup'?'Sender full name':'Recipient full name'],['contactPhone','Contact number'],['street','Street address'],['city','City'],['district','District'],['postalCode','Postal code (optional)']] as [keyof BookingInput['pickup'],string][]).map(([key,label])=><label className={key==='street'?s.wide:s.field} key={key}><span>{label}</span><input required={key!=='postalCode'} value={draft[which][key]} onChange={e=>updateAddress(which,key,e.target.value)} placeholder={label} maxLength={key==='street'?255:100} type={key==='contactPhone'?'tel':'text'} pattern={key==='contactPhone'?"^\\+?[0-9]{9,15}$":undefined} /></label>)}</div></section>)}
+      {(['pickup','destination'] as AddressPart[]).map(which=><section className={s.card} key={which}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>{which==='pickup'?1:2}</span><Icon name={which==='pickup'?'package':'pin'} size={18} className={s.sectionIcon}/>{which==='pickup'?'Pickup details':'Recipient & delivery destination'}</h3></div>{savedAddresses.length>0&&<label className={s.field}><span>Fill address from saved locations (optional)</span><select defaultValue="" onChange={e=>{const chosen=savedAddresses.find(a=>String(a.id)===e.target.value);if(chosen)setDraft(prev=>({...prev,[which]:{...prev[which],street:chosen.street,city:chosen.city,district:chosen.district,postalCode:chosen.postalCode??''}}))}}><option value="">Enter a new address</option>{savedAddresses.map(a=><option value={a.id} key={a.id}>{a.label} — {a.city}</option>)}</select></label>}<CustomerPlacePicker name={which} address={draft[which]} onSelect={address=>setDraft(prev=>({...prev,[which]:{...prev[which],...address}}))}/><div className={s.formGrid}>{([['contactName',which==='pickup'?'Sender full name':'Recipient full name'],['contactPhone','Contact number'],['street','Street address'],['city','City'],['district','District'],['postalCode','Postal code (optional)']] as [keyof BookingInput['pickup'],string][]).map(([key,label])=><label className={key==='street'?s.wide:s.field} key={key}><span>{label}</span><input required={key!=='postalCode'} value={draft[which][key]} onChange={e=>updateAddress(which,key,e.target.value)} placeholder={label} maxLength={key==='street'?255:100} type={key==='contactPhone'?'tel':'text'} pattern={key==='contactPhone'?"^\\+?[0-9]{9,15}$":undefined} /></label>)}</div></section>)}
       <section className={s.card}><div className={s.cardHead}><h3 className={s.sectionTitle}><span className={s.sectionNum}>3</span><Icon name="truck" size={18} className={s.sectionIcon}/>Parcel details</h3>
         <button type="button" className={s.secondary} disabled={draft.parcels.length>=20} onClick={addParcel}>+ Add parcel</button></div>
         <fieldset className={s.serviceGroup}><legend>Delivery service</legend>
@@ -301,7 +368,7 @@ function DeliveriesPage(){
   const [data,setData]=useState<PagedDeliveries|null>(null),[status,setStatus]=useState(''),[search,setSearch]=useState(''),[page,setPage]=useState(0),[error,setError]=useState('');
   // Loading = the last finished request was for other filters (derived, so the effect never sets state synchronously)
   const requestKey=`${page}|${status}|${search}`;const [doneKey,setDoneKey]=useState<string|null>(null);const loading=doneKey!==requestKey;
-  useEffect(()=>{let active=true;listDeliveries({page,status,search}).then(p=>{if(active)setData(p)}).catch(e=>{if(active)setError(message(e))}).finally(()=>{if(active)setDoneKey(`${page}|${status}|${search}`)});return()=>{active=false}},[page,status,search]);
+  useEffect(()=>{let active=true;listDeliveries({page,status,search}).then(p=>{if(active){setData(p);setError('')}}).catch(e=>{if(active){setData(null);setError(message(e))}}).finally(()=>{if(active)setDoneKey(`${page}|${status}|${search}`)});return()=>{active=false}},[page,status,search]);
   return <div className={s.stack}><div className={s.headingRow}><div><h2>All your deliveries</h2><p>Search, review and track every booking in one place.</p></div></div><section className={s.card}><div className={s.filterRow}><label className={s.field}><span>Search deliveries</span><span className={s.inputIcon}><Icon name="search" size={16}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} placeholder="Tracking, recipient or city" /></span></label><label className={s.field}><span>Status</span><select value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="">All statuses</option>{Object.entries(STATUS_LABELS).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label></div>{error&&<Notice error>{error}</Notice>}{loading?<Spinner/>:<DeliveryTable rows={data?.content??[]}/>}<div className={s.pagination}><span>{data?.totalElements??0} deliveries</span><div><button className={s.secondary} disabled={page===0} onClick={()=>setPage(n=>n-1)}>Previous</button><span> Page {page+1} of {Math.max(1,data?.totalPages??1)} </span><button className={s.secondary} disabled={page+1>=(data?.totalPages??1)} onClick={()=>setPage(n=>n+1)}>Next</button></div></div></section></div>
 }
 
@@ -323,14 +390,53 @@ function TrackingTimeline({status,events}:{status:DeliveryStatus;events:Tracking
 }
 function DetailPage({id}:{id:number}){
   const [data,setData]=useState<DeliveryDetails|null>(null);const [error,setError]=useState('');const [downloading,setDownloading]=useState(false);const [cancelling,setCancelling]=useState(false);const [reason,setReason]=useState('');const [updating,setUpdating]=useState(false);const [success,setSuccess]=useState('');
-  useEffect(()=>{let live=true;const fetchOne=()=>getDelivery(id).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(message(e))});void fetchOne();const timer=window.setInterval(()=>void fetchOne(),15000);return()=>{live=false;window.clearInterval(timer)}},[id]);
+  // A slow polling response must not overwrite a just-confirmed/cancelled booking.
+  const pollVersion=useRef(0);
+  const mutating=useRef(false);
+  useEffect(()=>{
+    let live=true;
+    const fetchOne=()=>{
+      if(mutating.current)return;
+      const version=++pollVersion.current;
+      void getDelivery(id).then(d=>{
+        if(live && !mutating.current && version===pollVersion.current){setData(d);setError('')}
+      }).catch(e=>{if(live && !mutating.current && version===pollVersion.current)setError(message(e))});
+    };
+    fetchOne();
+    const timer=window.setInterval(fetchOne,15000);
+    return()=>{live=false;window.clearInterval(timer)};
+  },[id]);
   async function receipt(){setDownloading(true);setError('');try{await downloadReceipt(id)}catch(e){setError(message(e))}finally{setDownloading(false)}}
-  async function cancel(e:FormEvent){e.preventDefault();setUpdating(true);setError('');setSuccess('');try{
-    setData(await cancelDelivery(id,reason));setCancelling(false);setSuccess('Delivery cancelled.');
-  }catch(e){setError(message(e))}finally{setUpdating(false)}}
-  async function confirmPending(){setUpdating(true);setError('');setSuccess('');try{
-    setData(await confirmDelivery(id));setSuccess('Delivery confirmed.');
-  }catch(e){setError(message(e))}finally{setUpdating(false)}}
+  async function cancel(e:SubmitEvent){
+    e.preventDefault();mutating.current=true;pollVersion.current++;setUpdating(true);setError('');setSuccess('');
+    try {
+      setData(await cancelDelivery(id,reason));setCancelling(false);setSuccess('Delivery cancelled.');
+    } catch(failure) {
+      // The cancellation might have succeeded even if its response was lost.
+      try {
+        const current=await getDelivery(id);
+        if(current.status==='CANCELLED') {
+          setData(current);setCancelling(false);setSuccess('Delivery cancelled.');return;
+        }
+      } catch { /* Show original error; we cannot confirm the new status. */ }
+      setError(message(failure));
+    } finally{mutating.current=false;setUpdating(false)}
+  }
+  async function confirmPending(){
+    mutating.current=true;pollVersion.current++;setUpdating(true);setError('');setSuccess('');
+    try {
+      setData(await confirmDelivery(id));setSuccess('Delivery confirmed.');
+    } catch(failure) {
+      // The server may have confirmed a booking despite a lost HTTP response.
+      try {
+        const current=await getDelivery(id);
+        if(['CONFIRMED','PICKED_UP','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED'].includes(current.status)) {
+          setData(current);setSuccess('Delivery confirmed.');return;
+        }
+      } catch { /* Show original error; do not blindly retry. */ }
+      setError(message(failure));
+    } finally{mutating.current=false;setUpdating(false)}
+  }
   if(error&&!data)return <Notice error>{error}</Notice>;
   if(!data)return <Spinner/>;
   return <div className={s.stack}><div className={s.headingRow}><div><button type="button" className={s.backLink} onClick={()=>navigate(routes.customerDeliveries)}><Icon name="arrowRight" size={14} className={s.backIcon}/>All deliveries</button><h2 className={s.detailCode}>{data.trackingNumber}<CopyButton text={data.trackingNumber}/></h2><p>Booked {fmtDate(data.createdAt)} · Automatically checks for updates every 15 seconds</p></div><Status value={data.status}/></div>{data.status==='CANCELLED'&&data.cancellationReason&&<Notice>Reason: {data.cancellationReason}</Notice>}{error&&<Notice error>{error}</Notice>}{success&&<Notice>{success}</Notice>}
@@ -342,7 +448,7 @@ function DetailPage({id}:{id:number}){
       {data.status==='PENDING'&&<><p className={s.muted}>This saved booking is waiting for confirmation.</p>
         <button type="button" className={s.primary} disabled={updating} onClick={()=>void confirmPending()}>Confirm delivery</button></>}
       {!cancelling?<div className={s.actions}><button type="button" className={s.destructive}
-        onClick={()=>setCancelling(true)}>Cancel this booking</button></div>:
+        disabled={updating} onClick={()=>setCancelling(true)}>Cancel this booking</button></div>:
         <form onSubmit={e=>void cancel(e)} className={s.stack}>
           <p className={s.muted}>Cancellation is allowed only before courier pickup or assignment.</p>
           <label className={s.wide}><span>Reason (optional)</span><textarea rows={2} maxLength={200}
@@ -368,7 +474,7 @@ function PrivateTrackingSearch(){
     const timer=window.setInterval(()=>void update(),15000);
     return()=>{active=false;window.clearInterval(timer)};
   },[selected]);
-  async function submit(e:FormEvent){
+  async function submit(e:SubmitEvent){
     e.preventDefault();setBusy(true);setError('');setData(null);
     try{const code=number.trim();const result=await trackMine(code);setSelected(code);setData(result)}
     catch(e){setSelected('');setError(message(e))}
@@ -394,7 +500,7 @@ export function PublicTrackingPage(){
   const [shownFor,setShownFor]=useState(initial);
   if(shownFor!==initial){setShownFor(initial);setNumber(isLink?'':initial);setData(null);setError('')}
   useEffect(()=>{if(!initial)return;let live=true;const run=()=>lookupTracking(initial).then(d=>{if(live){setData(d);setError('')}}).catch(e=>{if(live)setError(message(e))});void run();const timer=window.setInterval(()=>void run(),15000);return()=>{live=false;clearInterval(timer)}},[initial]);
-  async function search(e:FormEvent){e.preventDefault();setLoading(true);setError('');try{const result=await trackPublic(number);setData(result);navigate(`/track/${encodeURIComponent(number.trim())}`)}catch(e){setData(null);setError(message(e))}finally{setLoading(false)}}
+  async function search(e:SubmitEvent){e.preventDefault();setLoading(true);setError('');try{const result=await trackPublic(number);setData(result);navigate(`/track/${encodeURIComponent(number.trim())}`)}catch(e){setData(null);setError(message(e))}finally{setLoading(false)}}
   return <div className={s.publicPage}><header className={s.publicHeader}><button type="button" className={s.publicBrand} onClick={()=>navigate('/')}><span className={s.brandMark}><img src={logoIcon} width={20} height={20} alt="" /></span><strong>SwiftDrop</strong></button><div>{link(routes.login,'Log in',s.secondary)}</div></header><main className={s.publicBody}><div className={s.publicIntro}><span className={s.publicEyebrow}><span className={s.liveDot} aria-hidden="true"/>Parcel tracking · no account needed</span><h1>Know where your <em>parcel</em> is.</h1><p>Track SwiftDrop deliveries using the tracking number supplied by your sender.</p></div><section className={s.publicSearch}><form className={s.searchBar} onSubmit={e=>void search(e)}><span className={s.searchIcon}><Icon name="search"/></span><input aria-label="Tracking number" required placeholder="SD-XXXXXXXXXX" value={number} onChange={e=>setNumber(e.target.value)}/><button className={s.primary} disabled={loading}>{loading?'Searching…':'Track parcel'}</button></form>{error&&<Notice error>{error}</Notice>}</section>
   {!data&&!error&&<ul className={s.publicTips}>{([['message','Find your number','It is in the SMS or email from your sender, and starts with SD-.'],['zap','Live updates','This page refreshes by itself while you keep it open.'],['shield','Private by design','Only the town and status show. No names, phones or addresses.']] as const).map(([icon,title,text])=><li key={title}><span className={s.tipIcon}><Icon name={icon}/></span><strong>{title}</strong><span>{text}</span></li>)}</ul>}
   {data&&<section className={s.card}><div className={s.cardHead}><div><span className={s.eyebrow}>TRACKING NUMBER</span><h2 className={s.mono}>{data.trackingNumber}</h2></div><Status value={data.status}/></div><div className={s.route}><div><small>FROM</small><strong>{data.fromCity||'—'}</strong></div><span className={s.routeLine} aria-hidden="true"><Icon name="truck" size={16}/></span><div><small>TO</small><strong>{data.toCity||'—'}</strong></div></div><TrackingTimeline status={data.status} events={data.events}/><p className={s.smallNote}>Updates refresh automatically. Personal contact details and addresses are not shown publicly.</p></section>}
@@ -411,8 +517,8 @@ function ProfilePage({profile,onChange}:{profile:CustomerProfile;onChange:(p:Cus
   const [addr,setAddr]=useState(emptyAddress);
   const reload=useCallback(()=>getSavedAddresses().then(setAddresses).catch(e=>setError(message(e))),[]);
   useEffect(()=>{void reload()},[reload]);
-  async function save(e:FormEvent){e.preventDefault();setBusy(true);setError('');setSuccess('');try{onChange(await updateCustomer(phone,fullName));setSuccess('Profile updated.')}catch(e){setError(message(e))}finally{setBusy(false)}}
-  async function add(e:FormEvent){e.preventDefault();setBusy(true);setError('');setSuccess('');try{
+  async function save(e:SubmitEvent){e.preventDefault();setBusy(true);setError('');setSuccess('');try{onChange(await updateCustomer(phone,fullName));setSuccess('Profile updated.')}catch(e){setError(message(e))}finally{setBusy(false)}}
+  async function add(e:SubmitEvent){e.preventDefault();setBusy(true);setError('');setSuccess('');try{
     if(editingId!==null)await updateSavedAddress(editingId,addr);
     else await addSavedAddress(addr);
     setAddr(emptyAddress());setEditingId(null);setSuccess(editingId!==null?'Address updated.':'Address saved.');await reload();
