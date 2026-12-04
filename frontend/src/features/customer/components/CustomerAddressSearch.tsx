@@ -75,13 +75,16 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
   async function locate(fields: CustomerLocationFields, request: number) {
     if (!browserKey || !fields.street.trim() || !fields.city.trim()) return;
     try {
-      const place = await pointFor(`${fields.street}, ${fields.city}, ${fields.district}, Sri Lanka`);
+      const exact = await pointFor(`${fields.street}, ${fields.city}, ${fields.district}, Sri Lanka`);
+      // Many Sri Lankan street addresses are unknown to Google: then at least show the city.
+      const place = exact ?? await pointFor(`${fields.city}, Sri Lanka`);
       if (request !== work.current) return;
-      if (!place) { setError('We could not find this address on the map. Check it, or place the pin yourself.'); return; }
+      if (!place) { setPoint(null); setError('We could not find this address on the map. Check it, or place the pin yourself.'); return; }
       setPoint(place.point);
       checkDistrict(place, fields);
+      if (!exact) setError(`Google does not know this street, so the pin is in ${fields.city}. Drag it to the exact place if you like.`);
     } catch {
-      if (request === work.current) setError('Map lookup is unavailable right now. The address fields still work.');
+      if (request === work.current) setError('The map cannot look up addresses right now. The address fields still work.');
     }
   }
 
@@ -111,16 +114,19 @@ export function CustomerAddressSearch({ name, address, savedAddresses, onSelect 
 
   async function chooseOnMap(at: LatLng) {
     const request = ++work.current;
+    const before = point;
     setPoint(at);
+    // A refused point puts the pin back, so the pin never shows a place the fields do not hold.
+    const refuse = (message: string) => { setPoint(before); setError(message); };
     try {
       const place = await addressAt(at);
       if (request !== work.current) return;
-      if (!place || !isSriLankanPlace(place)) { setError('Please choose a place in Sri Lanka.'); return; }
+      if (!place || !isSriLankanPlace(place)) { refuse('There is no address there. Please choose a place in Sri Lanka.'); return; }
       const fields = addressFromGooglePlace(place);
       apply(fields, place.formattedAddress ?? fields.street, at);
       if (!fields.city || !fields.district) setError('Check the City and District fields below. Google did not give both.');
     } catch {
-      if (request === work.current) setError('Could not read the address at that point. Please enter it in the fields below.');
+      if (request === work.current) refuse('Map address lookup is not available right now. Please enter the address in the fields below.');
     }
   }
 

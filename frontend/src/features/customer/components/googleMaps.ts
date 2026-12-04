@@ -108,10 +108,19 @@ function asPlace(result: GeocoderResult): GeocodedPlace {
   return { formattedAddress: result.formatted_address, addressComponents, point: toPoint(result.geometry.location) };
 }
 
+/** Google refused the lookup (e.g. Geocoding API not enabled for the key): not the customer's fault. */
+export class GeocodingUnavailable extends Error {}
+
 async function geocode(request: Record<string, unknown>): Promise<GeocodedPlace | null> {
   const { Geocoder } = await (await loadMaps()).importLibrary('geocoding') as GeocodingLib;
-  const { results } = await new Geocoder().geocode({ ...request, region: 'LK', language: 'en' });
-  return results.length ? asPlace(results[0]) : null;
+  try {
+    const { results } = await new Geocoder().geocode({ ...request, region: 'LK', language: 'en' });
+    return results.length ? asPlace(results[0]) : null;
+  } catch (error) {
+    // The JS API rejects instead of returning an empty list when nothing is there (the sea, a typo).
+    if ((error as { code?: string }).code === 'ZERO_RESULTS') return null;
+    throw new GeocodingUnavailable(error instanceof Error ? error.message : 'Geocoding failed');
+  }
 }
 
 /** Point → address (map click or pin drag). */
