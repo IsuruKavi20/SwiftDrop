@@ -136,6 +136,8 @@ jobs:
           VITE_API_URL: https://api.getswiftdrop.me
           VITE_AUTH_URL: https://auth.getswiftdrop.me
           VITE_FRONTEND_ID: web
+          # Restricted browser key (Maps JavaScript API + Places API (New), HTTP-referrer locked). Not a secret.
+          VITE_GOOGLE_MAPS_BROWSER_KEY: ${{ vars.GOOGLE_MAPS_BROWSER_KEY }}
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
